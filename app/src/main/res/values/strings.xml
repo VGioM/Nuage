@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nuage</string>
+    <string name="widget_description">Météo de ta position ou de ta première ville</string>
+    <string name="widget_loading">Chargement…</string>
+    <string name="widget_rain_at">pluie à %1$s</string>
+    <string name="channel_alerts">Alertes météo</string>
+    <string name="channel_rain">Pluie dans l\'heure</string>
+    <string name="rain_soon_title">Pluie bientôt</string>
+    <string name="rain_soon_text">La pluie arrive vers %1$s.</string>
+    <string name="update_install_canceled">Installation annulée. La mise à jour est déjà téléchargée : appuie sur « Installer » pour la reprendre.</string>
+    <string name="update_install_stuck">la fenêtre d\'installation d\'Android ne s\'est pas ouverte. Réessaie, ou installe l\'APK depuis la page GitHub du projet.</string>
+</resources>
