@@ -32,6 +32,8 @@ data class CurrentWeather(
     val windDirection: Int,
     val windGusts: Double,
     val uvIndex: Double,
+    /** Visibilité en km (null si inconnue). */
+    val visibilityKm: Double? = null,
 )
 
 data class HourWeather(

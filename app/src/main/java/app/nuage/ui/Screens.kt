@@ -5,6 +5,9 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -86,75 +89,110 @@ private fun SwitchRow(title: String, subtitle: String?, checked: Boolean, enable
 // ---------------------------------------------------------------- Villes
 
 @Composable
-fun PlacesScreen(vm: MainViewModel, onBack: () -> Unit, onAskLocation: () -> Unit) {
-    val c = Nuage.colors
+fun PlacesScreen(vm: MainViewModel, onBack: () -> Unit, onAskLocation: () -> Unit, onOpen: (Int) -> Unit) {
     val context = LocalContext.current
     val places by vm.store.places.collectAsStateWithLifecycle()
-    val current by vm.store.current.collectAsStateWithLifecycle()
+    val pages by vm.pages.collectAsStateWithLifecycle()
     val useLocation by vm.store.useLocation.collectAsStateWithLifecycle()
     val states by vm.states.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
     val results by vm.results.collectAsStateWithLifecycle()
     val searchError by vm.searchError.collectAsStateWithLifecycle()
+    var editing by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val hasPermission = Locator.hasPermission(context)
+    val white = androidx.compose.ui.graphics.Color.White
 
-    LazyColumn(Modifier.fillMaxSize().background(c.background), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF05070D)), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
-            TopBar("Villes", onBack)
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, top = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour", tint = white) }
+                Text("Météo", color = white, fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                if (places.isNotEmpty()) TextButton(onClick = { editing = !editing }) {
+                    Text(if (editing) "OK" else "Modifier", color = white, fontWeight = FontWeight.SemiBold)
+                }
+            }
             OutlinedTextField(query, vm::setQuery, singleLine = true, placeholder = { Text("Rechercher une ville") },
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = white, unfocusedTextColor = white, focusedBorderColor = white.copy(alpha = 0.5f),
+                    unfocusedBorderColor = white.copy(alpha = 0.2f), cursorColor = white,
+                    focusedPlaceholderColor = white.copy(alpha = 0.5f), unfocusedPlaceholderColor = white.copy(alpha = 0.5f)),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
         }
         val found = results
         if (found != null) {
-            if (searchError) item { Text("Recherche impossible : vérifie ta connexion.", color = c.textSecondary, modifier = Modifier.padding(20.dp)) }
-            else if (found.isEmpty()) item { Text("Aucune ville trouvée.", color = c.textSecondary, modifier = Modifier.padding(20.dp)) }
+            if (searchError) item { Text("Recherche impossible : vérifie ta connexion.", color = white.copy(alpha = 0.6f), modifier = Modifier.padding(20.dp)) }
+            else if (found.isEmpty()) item { Text("Aucune ville trouvée.", color = white.copy(alpha = 0.6f), modifier = Modifier.padding(20.dp)) }
             items(found, key = { "r-" + it.id }) { p ->
                 Row(Modifier.fillMaxWidth().clickable { vm.addPlace(p) }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(p.name, color = c.text, fontSize = 16.sp)
-                        Text(p.detail, color = c.textSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(p.name, color = white, fontSize = 17.sp)
+                        Text(p.detail, color = white.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Icon(Icons.Rounded.Add, "Ajouter", tint = c.accent)
+                    Icon(Icons.Rounded.Add, "Ajouter", tint = white)
                 }
             }
             return@LazyColumn
         }
-        item {
-            Section("Ma position", if (useLocation && !hasPermission) "Nuage n'a pas encore accès à la position." else
-                "Une position approximative suffit. Rien n'est envoyé à Google : le nom du lieu vient d'OpenStreetMap.") {
-                SwitchRow("Météo de l'endroit où je suis", current?.takeIf { useLocation }?.name, useLocation) { on ->
+        // « Ma position » : carte (ou invitation à l'activer)
+        if (!useLocation || !hasPermission) item {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                .background(white.copy(alpha = 0.08f)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Météo de l'endroit où je suis", color = white, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                Switch(useLocation && hasPermission, { on ->
                     vm.store.setUseLocation(on)
                     if (on && !hasPermission) onAskLocation() else if (on) vm.refreshAll(force = true)
-                }
-                if (useLocation && !hasPermission) {
-                    TextButton(onClick = onAskLocation, modifier = Modifier.padding(start = 8.dp)) { Text("Autoriser la position", color = c.accent) }
+                })
+            }
+        }
+        items(pages.size, key = { pages[it].id }) { i ->
+            val p = pages[i]
+            val f = states[p.id]?.forecast
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().height(118.dp).clip(RoundedCornerShape(18.dp))
+                .clickable(enabled = !editing) { onOpen(i) }) {
+                SkyBackground(moodOf(f), animated = false)
+                Row(Modifier.fillMaxSize().padding(16.dp)) {
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        Text(if (p.isCurrent) "Ma position" else p.name, color = white, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (p.isCurrent) p.name else localTime(f), color = white, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Spacer(Modifier.weight(1f))
+                        Text(f?.let { WeatherCodes.label(it.current.code) } ?: "", color = white.copy(alpha = 0.85f), fontSize = 14.sp)
+                    }
+                    if (editing && !p.isCurrent) {
+                        val idx = places.indexOfFirst { it.id == p.id }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Row {
+                                IconButton(onClick = { vm.movePlace(p.id, -1) }, enabled = idx > 0) { Icon(Icons.Rounded.KeyboardArrowUp, "Monter", tint = white) }
+                                IconButton(onClick = { vm.movePlace(p.id, 1) }, enabled = idx < places.lastIndex) { Icon(Icons.Rounded.KeyboardArrowDown, "Descendre", tint = white) }
+                            }
+                            IconButton(onClick = { vm.removePlace(p.id) }) { Icon(Icons.Rounded.Close, "Retirer", tint = white) }
+                        }
+                    } else if (f != null) {
+                        val today = f.daily.firstOrNull { it.date == f.current.time.toLocalDate() }
+                        Column(Modifier.fillMaxHeight(), horizontalAlignment = Alignment.End) {
+                            Text("${f.current.temperature.roundToInt()}°", color = white, fontSize = 44.sp, fontWeight = FontWeight.Light)
+                            Spacer(Modifier.weight(1f))
+                            if (today != null) Text("Max. ${today.max.roundToInt()}°  Min. ${today.min.roundToInt()}°", color = white, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
                 }
             }
         }
-        item {
-            Section("Villes enregistrées", if (places.isEmpty()) "Cherche une ville ci-dessus pour l'ajouter." else null) {
-                places.forEachIndexed { i, p ->
-                    val f = states[p.id]?.forecast
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(p.name, color = c.text, fontSize = 16.sp)
-                            Text(p.detail, color = c.textSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (f != null) Text("${WeatherCodes.emoji(f.current.code, f.current.isDay)} ${f.current.temperature.roundToInt()}°",
-                            color = c.text, fontSize = 15.sp, modifier = Modifier.padding(end = 4.dp))
-                        IconButton(onClick = { vm.movePlace(p.id, -1) }, enabled = i > 0) {
-                            Icon(Icons.Rounded.KeyboardArrowUp, "Monter", tint = if (i > 0) c.accent else c.iconMuted)
-                        }
-                        IconButton(onClick = { vm.movePlace(p.id, 1) }, enabled = i < places.lastIndex) {
-                            Icon(Icons.Rounded.KeyboardArrowDown, "Descendre", tint = if (i < places.lastIndex) c.accent else c.iconMuted)
-                        }
-                        IconButton(onClick = { vm.removePlace(p.id) }) { Icon(Icons.Rounded.Close, "Retirer", tint = c.iconMuted) }
-                    }
-                    if (i < places.lastIndex) HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = c.separator)
-                }
+        if (useLocation && hasPermission) item {
+            TextButton(onClick = { vm.store.setUseLocation(false) }, modifier = Modifier.padding(start = 12.dp)) {
+                Text("Ne plus afficher « Ma position »", color = white.copy(alpha = 0.6f), fontSize = 13.sp)
             }
         }
     }
+}
+
+/** Heure locale du lieu (d'après son fuseau). */
+private fun localTime(f: app.nuage.data.Forecast?): String {
+    if (f == null || f.timezone.isBlank()) return ""
+    return runCatching {
+        java.time.ZonedDateTime.now(java.time.ZoneId.of(f.timezone)).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+    }.getOrDefault("")
 }
 
 // ---------------------------------------------------------------- Réglages
@@ -171,8 +209,10 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val update by vm.updater.state.collectAsStateWithLifecycle()
 
     // Position en arrière-plan : Android demande « Toujours autoriser » dans ses propres réglages
+    val interval by vm.store.refreshInterval.collectAsStateWithLifecycle()
     val bgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         vm.store.setBackgroundLocation(granted)
+        app.nuage.work.Background.applyTracking(context)
     }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -180,13 +220,29 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
         item { TopBar("Réglages", onBack) }
         item {
             Section("En déplacement",
-                "Le widget et les alertes suivent l'endroit où tu es, même appli fermée (environ toutes les 30 min). " +
-                    "Android demande alors « Toujours autoriser » la position. Désactivé : la position est mise à jour à chaque ouverture de Nuage.") {
+                "Le widget et les alertes suivent l'endroit où tu es, même appli fermée : dès que le téléphone a bougé d'environ " +
+                    "1,5 km (en réutilisant les positions déjà calculées pour d'autres applis, sans réveiller le GPS), et au plus tard " +
+                    "à chaque mise à jour régulière. Android demande « Toujours autoriser » la position.") {
                 SwitchRow("Position en arrière-plan", null, background && Locator.hasBackgroundPermission(context), enabled = useLocation) { on ->
-                    if (!on) vm.store.setBackgroundLocation(false)
-                    else if (Locator.hasBackgroundPermission(context)) vm.store.setBackgroundLocation(true)
+                    if (!on) { vm.store.setBackgroundLocation(false); app.nuage.work.Background.applyTracking(context) }
+                    else if (Locator.hasBackgroundPermission(context)) { vm.store.setBackgroundLocation(true); app.nuage.work.Background.applyTracking(context) }
                     else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
                 }
+                HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = c.separator)
+                Text("Mise à jour régulière (widget, alertes)", color = c.text, fontSize = 16.sp, modifier = Modifier.padding(start = 16.dp, top = 12.dp))
+                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    listOf(15, 30, 60).forEach { m ->
+                        val on = m == interval
+                        androidx.compose.foundation.layout.Box(Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(10.dp))
+                            .background(if (on) c.accent else c.background).clickable {
+                                vm.store.setRefreshInterval(m); app.nuage.work.Background.schedule(context, replace = true)
+                            }, contentAlignment = Alignment.Center) {
+                            Text(if (m < 60) "$m min" else "1 h", color = if (on) c.onAccent else c.text, fontSize = 14.sp)
+                        }
+                    }
+                }
+                Text("15 min est le plus court qu'Android autorise pour une appli en arrière-plan.", color = c.textSecondary, fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
             }
         }
         item {

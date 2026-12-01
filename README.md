@@ -21,16 +21,17 @@
 
 | | |
 |---|---|
-| 📍 **Ma position** | La météo de l'endroit où tu es, mise à jour à chaque ouverture. Une position approximative suffit. |
-| 🚗 **En déplacement** | En option, le widget et les alertes suivent ta position même appli fermée (environ toutes les 30 min). |
-| 🏙️ **Villes** | Enregistre autant de villes que tu veux, dans l'ordre de ton choix ; glisse d'une page à l'autre. |
+| 🎨 **Ciel animé** | Le fond suit le temps qu'il fait : soleil, nuages qui dérivent, pluie, neige, brume, orage, étoiles la nuit, lumière dorée au lever et au coucher du soleil. |
+| 📍 **Ma position** | La météo de l'endroit où tu es, affichée tout de suite (dernière position connue) puis affinée par le GPS. Une position approximative suffit. |
+| 🚗 **En déplacement** | En option, le widget et les alertes suivent ta position même appli fermée : dès que le téléphone a bougé d'environ 1,5 km (sans réveiller le GPS), et au plus tard toutes les 15, 30 ou 60 min. |
+| 🏙️ **Villes** | Enregistre autant de villes que tu veux, dans l'ordre de ton choix, avec leur heure locale ; glisse d'une page à l'autre. |
 | 🌡️ **Maintenant** | Température, ressenti, temps, min et max du jour. |
 | ☔ **Pluie dans les 2 heures** | Au quart d'heure près : « Pluie vers 15:30 », avec un graphique. |
 | 🕐 **Heure par heure** | 24 heures : temps, température et risque de pluie. |
 | 📅 **10 jours** | Temps, risque de pluie, et écart min–max sur l'échelle de toute la période. |
-| 📋 **Détails** | Humidité, vent et sa direction, rafales, pression, UV, pluie du jour, lever et coucher du soleil. |
+| 📋 **Détails** | Indice UV, lever et coucher du soleil, vent (boussole), précipitations, ressenti, humidité et point de rosée, pression, visibilité. |
 | ⚠️ **Alertes** | Orages, fortes pluies, vent violent, neige, verglas, grand froid, forte chaleur, UV très forts, et « pluie dans l'heure ». Tirées des prévisions, elles ne remplacent pas les vigilances officielles. |
-| 🧩 **Widget** | Sur l'écran d'accueil : ta position (ou ta première ville), le temps, la température, le min/max et la prochaine pluie. |
+| 🧩 **Widget** | Avec le ciel du moment en fond, et plus ou moins de détails selon sa taille : temps et température ; + min/max et prochaine pluie ; + 5 prochaines heures et prochains jours. |
 | 🔄 **Mises à jour intégrées** | Nuage prévient quand une nouvelle version sort et l'installe. |
 
 <div align="center">

@@ -28,7 +28,7 @@ object OpenMeteo {
             .addQueryParameter("forecast_days", "10")
             .addQueryParameter("wind_speed_unit", "kmh")
             .addQueryParameter("current", "temperature_2m,apparent_temperature,relative_humidity_2m,is_day,precipitation," +
-                "weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index")
+                "weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,visibility")
             .addQueryParameter("hourly", "temperature_2m,precipitation_probability,precipitation,weather_code," +
                 "wind_speed_10m,wind_gusts_10m,is_day,snowfall")
             .addQueryParameter("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum," +
@@ -57,6 +57,7 @@ object OpenMeteo {
             windDirection = c.optInt("wind_direction_10m"),
             windGusts = c.optDouble("wind_gusts_10m"),
             uvIndex = c.optDouble("uv_index", 0.0),
+            visibilityKm = c.optDouble("visibility").takeIf { !it.isNaN() }?.let { it / 1000.0 },
         )
         val h = o.getJSONObject("hourly")
         val ht = h.getJSONArray("time")

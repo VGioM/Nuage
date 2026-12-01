@@ -2,7 +2,9 @@ package app.nuage.data
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
@@ -21,6 +23,9 @@ import java.util.concurrent.Executors
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
+/** Pourquoi la position n'a pas pu être obtenue. */
+enum class LocationProblem { NO_PERMISSION, DISABLED, NOT_FOUND }
+
 /**
  * Position du téléphone avec les services d'Android seuls (GPS, réseau s'il existe) :
  * rien ne passe par Google, ce qui marche sur GrapheneOS. Le nom du lieu vient
@@ -36,30 +41,39 @@ object Locator {
         android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
 
+    /** Localisation du téléphone activée (réglage rapide « Localisation »). */
+    fun isEnabled(context: Context): Boolean = runCatching {
+        LocationManagerCompat.isLocationEnabled(context.getSystemService(LocationManager::class.java))
+    }.getOrDefault(true)
+
     private val executor = Executors.newSingleThreadExecutor()
 
-    /**
-     * Position actuelle : un relevé frais (30 s au plus), sinon la dernière connue.
-     * Une position approximative suffit pour la météo (et consomme moins).
-     */
+    /** Dernière position connue du téléphone (même ancienne), sans réveiller le GPS. */
     @SuppressLint("MissingPermission")
-    suspend fun currentLocation(context: Context, timeoutMs: Long = 30_000): Location? {
+    fun lastKnown(context: Context): Location? {
         if (!hasPermission(context)) return null
         val lm = context.getSystemService(LocationManager::class.java) ?: return null
-        val providers = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+        return listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+            .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
+            .maxByOrNull { it.time }
+    }
+
+    /**
+     * Nouvelle position : le réseau s'il existe (rapide), sinon le GPS. Sur GrapheneOS il n'y a
+     * souvent que le GPS : à l'intérieur, il peut mettre plus d'une minute (ou ne rien trouver).
+     */
+    @SuppressLint("MissingPermission")
+    suspend fun freshLocation(context: Context, gpsTimeoutMs: Long = 90_000): Location? {
+        if (!hasPermission(context) || !isEnabled(context)) return null
+        val lm = context.getSystemService(LocationManager::class.java) ?: return null
+        val providers = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
             .filter { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
-        val lastKnown = providers.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
-        // Dernière position de moins de 10 min : on s'en contente (pas de GPS à réveiller)
-        if (lastKnown != null && System.currentTimeMillis() - lastKnown.time < 10 * 60_000) return lastKnown
-        val fresh = withTimeoutOrNull(timeoutMs) {
-            // Le réseau répond vite s'il existe ; le GPS sinon
-            for (p in providers.filter { it != LocationManager.PASSIVE_PROVIDER }) {
-                val l = withTimeoutOrNull(if (p == LocationManager.NETWORK_PROVIDER) 8_000 else timeoutMs) { single(lm, p) }
-                if (l != null) return@withTimeoutOrNull l
-            }
-            null
+        for (p in providers) {
+            val timeout = if (p == LocationManager.NETWORK_PROVIDER) 10_000L else gpsTimeoutMs
+            val l = withTimeoutOrNull(timeout) { single(lm, p) }
+            if (l != null) return l
         }
-        return fresh ?: lastKnown
+        return null
     }
 
     @SuppressLint("MissingPermission")
@@ -72,6 +86,30 @@ object Locator {
             }
         }.onFailure { if (cont.isActive) cont.resume(null) }
     }
+
+    // ---------------------------------------------------------------- Suivi en déplacement
+
+    /**
+     * En déplacement (option) : Android prévient Nuage quand le téléphone a bougé d'au moins
+     * [minDistanceM], en réutilisant les positions déjà calculées pour d'autres applis (fournisseur
+     * « passif ») : aucun GPS réveillé exprès, presque aucune batterie.
+     */
+    @SuppressLint("MissingPermission")
+    fun startPassiveTracking(context: Context, minDistanceM: Float = 1500f) {
+        if (!hasPermission(context) || !hasBackgroundPermission(context)) return
+        val lm = context.getSystemService(LocationManager::class.java) ?: return
+        runCatching { lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 2 * 60_000L, minDistanceM, passiveIntent(context)) }
+    }
+
+    fun stopPassiveTracking(context: Context) {
+        val lm = context.getSystemService(LocationManager::class.java) ?: return
+        runCatching { lm.removeUpdates(passiveIntent(context)) }
+    }
+
+    private fun passiveIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+        context, 7, Intent(context, app.nuage.work.MovedReceiver::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+    )
 
     // ---------------------------------------------------------------- Nom du lieu
 

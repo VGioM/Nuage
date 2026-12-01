@@ -76,6 +76,11 @@ class Store(context: Context) {
     val backgroundLocation: StateFlow<Boolean> = _backgroundLocation.asStateFlow()
     fun setBackgroundLocation(on: Boolean) { sp.edit { putBoolean(KEY_BG_LOCATION, on) }; _backgroundLocation.value = on }
 
+    private val _interval = MutableStateFlow(sp.getInt(KEY_INTERVAL, 15).let { if (it in setOf(15, 30, 60)) it else 15 })
+    /** Fréquence de la mise à jour de fond, en minutes (15 au minimum, imposé par Android). */
+    val refreshInterval: StateFlow<Int> = _interval.asStateFlow()
+    fun setRefreshInterval(min: Int) { sp.edit { putInt(KEY_INTERVAL, min) }; _interval.value = min }
+
     private val _alerts = MutableStateFlow(sp.getBoolean(KEY_ALERTS, true))
     /** Notifications d'alerte (orage, forte pluie, vent, neige, gel, canicule). */
     val alerts: StateFlow<Boolean> = _alerts.asStateFlow()
@@ -127,6 +132,7 @@ class Store(context: Context) {
         const val KEY_USE_LOCATION = "use_location"
         const val KEY_BG_LOCATION = "background_location"
         const val KEY_ALERTS = "alerts"
+        const val KEY_INTERVAL = "refresh_interval"
         const val KEY_RAIN_SOON = "rain_soon"
         const val KEY_AUTO_UPDATE = "auto_update"
         const val KEY_NOTIFIED = "notified_alerts"

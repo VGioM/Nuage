@@ -62,12 +62,27 @@ object Background {
     const val CHANNEL_ALERTS = "alerts"
     const val CHANNEL_RAIN = "rain"
 
-    /** Mise à jour régulière (Android regroupe ces réveils avec ceux des autres applis : peu de batterie). */
-    fun schedule(context: Context) {
-        val request = PeriodicWorkRequestBuilder<RefreshWorker>(30, TimeUnit.MINUTES)
+    /**
+     * Mise à jour régulière (Android regroupe ces réveils avec ceux des autres applis : peu de batterie).
+     * [replace] : appliquer une nouvelle fréquence.
+     */
+    fun schedule(context: Context, replace: Boolean = false) {
+        val minutes = (context.applicationContext as NuageApp).store.refreshInterval.value.toLong()
+        val request = PeriodicWorkRequestBuilder<RefreshWorker>(minutes, TimeUnit.MINUTES)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, request)
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC,
+            if (replace) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP, request)
+    }
+
+    /** Suivi des déplacements (option « position en arrière-plan ») : activé ou coupé selon le réglage. */
+    fun applyTracking(context: Context) {
+        val store = (context.applicationContext as NuageApp).store
+        if (store.useLocation.value && store.backgroundLocation.value && Locator.hasBackgroundPermission(context)) {
+            Locator.startPassiveTracking(context)
+        } else {
+            Locator.stopPassiveTracking(context)
+        }
     }
 
     /** Mise à jour tout de suite (ajout du widget, changement de lieu). */
@@ -75,7 +90,9 @@ object Background {
         val request = OneTimeWorkRequestBuilder<RefreshWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.REPLACE, request)
+        // KEEP : une mise à jour déjà en cours n'est jamais annulée (sinon des déplacements répétés
+        // la relanceraient sans fin) ; la demande suivante attend simplement la fin de celle-ci
+        WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.KEEP, request)
     }
 
     /** Lieu du widget et des alertes : « Ma position » si elle est utilisée, sinon la première ville. */
@@ -136,4 +153,14 @@ object Background {
     }
 
     private const val RAIN_ID = 4242
+}
+
+/**
+ * Le téléphone a bougé (suivi « passif », option en déplacement) : mise à jour immédiate
+ * de la position, du widget et des alertes, sans attendre la prochaine mise à jour régulière.
+ */
+class MovedReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        Background.refreshNow(context)
+    }
 }

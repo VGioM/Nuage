@@ -26,6 +26,7 @@ class NuageApp : Application() {
         Background.createChannels(this)
         // Mise à jour régulière (widget, alertes) : Android la regroupe avec ses autres réveils
         Background.schedule(this)
+        Background.applyTracking(this)
         scope.launch { if (store.autoCheckUpdates.value) updater.check() }
     }
 }

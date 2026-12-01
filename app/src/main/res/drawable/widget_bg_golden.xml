@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fond du widget : même ciel que dans l'appli -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <corners android:radius="22dp" />
+    <gradient android:angle="270" android:startColor="#FF3B4E8C" android:centerColor="#FFB0679A" android:endColor="#FFF2A066" />
+</shape>

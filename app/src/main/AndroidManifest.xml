@@ -47,5 +47,10 @@
         <receiver
             android:name=".update.InstallReceiver"
             android:exported="false" />
+
+        <!-- Le téléphone a bougé (option « position en arrière-plan ») -->
+        <receiver
+            android:name=".work.MovedReceiver"
+            android:exported="false" />
     </application>
 </manifest>

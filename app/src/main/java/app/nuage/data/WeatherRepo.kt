@@ -66,27 +66,53 @@ class WeatherRepo(private val context: Context, private val store: Store) {
         }
     }
 
+    private val _locationProblem = MutableStateFlow<LocationProblem?>(null)
+    /** Pourquoi « Ma position » n'a pas pu être obtenue (null = tout va bien). */
+    val locationProblem: StateFlow<LocationProblem?> = _locationProblem.asStateFlow()
+
     /**
-     * « Ma position » : nouvelle position, nom du lieu, puis prévisions. Si l'on n'a presque
-     * pas bougé (moins de 2 km), on garde le même nom sans interroger OpenStreetMap.
+     * « Ma position » en deux temps, pour ne pas faire attendre :
+     * 1. la dernière position connue du téléphone (même ancienne) : météo affichée tout de suite ;
+     * 2. une nouvelle position (GPS, parfois plus d'une minute sur GrapheneOS sans position réseau),
+     *    qui ne relance les prévisions que si l'on a bougé de plus de 2 km.
      */
     suspend fun locate(force: Boolean = false): Place? = locateLock.withLock {
         _locating.value = true
         try {
-            val loc = Locator.currentLocation(context) ?: return@withLock store.current.value
-            val previous = store.current.value
-            val moved = previous == null || distanceKm(previous.lat, previous.lon, loc.latitude, loc.longitude) > 2.0
-            val place = if (!moved && previous != null) previous.copy(lat = loc.latitude, lon = loc.longitude) else {
-                val (name, detail) = Locator.placeName(loc.latitude, loc.longitude)
-                    ?: ("%.2f, %.2f".format(loc.latitude, loc.longitude) to "")
-                Place(Place.CURRENT_ID, name, detail, loc.latitude, loc.longitude, isCurrent = true)
+            if (!Locator.hasPermission(context)) { _locationProblem.value = LocationProblem.NO_PERMISSION; return@withLock store.current.value }
+            if (!Locator.isEnabled(context)) { _locationProblem.value = LocationProblem.DISABLED; return@withLock store.current.value }
+            _locationProblem.value = null
+            // 1. Tout de suite : dernière position connue (si on n'a encore rien, ou si elle est plus récente)
+            Locator.lastKnown(context)?.let { last ->
+                val previous = store.current.value
+                if (previous == null || distanceKm(previous.lat, previous.lon, last.latitude, last.longitude) > 2.0) {
+                    usePosition(last.latitude, last.longitude, force)
+                }
             }
-            store.setCurrent(place)
-            refresh(place, force = force || moved)
-            place
+            if (store.current.value != null) refresh(store.current.value!!, force)
+            // 2. Puis une position fraîche
+            val fresh = Locator.freshLocation(context)
+            if (fresh != null) {
+                usePosition(fresh.latitude, fresh.longitude, force)
+            } else if (store.current.value == null) {
+                _locationProblem.value = if (Locator.isEnabled(context)) LocationProblem.NOT_FOUND else LocationProblem.DISABLED
+            }
+            store.current.value
         } finally {
             _locating.value = false
         }
+    }
+
+    /** Nouvelle position : même nom si l'on a peu bougé (pas de requête OpenStreetMap), prévisions à jour. */
+    private suspend fun usePosition(lat: Double, lon: Double, force: Boolean) {
+        val previous = store.current.value
+        val moved = previous == null || distanceKm(previous.lat, previous.lon, lat, lon) > 2.0
+        val place = if (!moved && previous != null) previous.copy(lat = lat, lon = lon) else {
+            val (name, detail) = Locator.placeName(lat, lon) ?: ("%.2f, %.2f".format(lat, lon) to "")
+            Place(Place.CURRENT_ID, name, detail, lat, lon, isCurrent = true)
+        }
+        store.setCurrent(place)
+        refresh(place, force = force || moved)
     }
 
     private fun describe(t: Throwable): String = when (t) {

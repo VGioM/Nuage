@@ -35,6 +35,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val states = repo.states
     val locating = repo.locating
+    val locationProblem = repo.locationProblem
 
     private val _locationDenied = MutableStateFlow(false)
     /** La position est utilisée mais l'autorisation manque. */
@@ -48,12 +49,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshJob?.cancel() // une seule mise à jour générale à la fois
         refreshJob = viewModelScope.launch {
             pages.value.forEach { if (!it.isCurrent || it.lat != 0.0 || it.lon != 0.0) repo.loadCached(it) }
-            if (store.useLocation.value) {
+            // La position (parfois longue sur GrapheneOS : GPS seul) ne retarde pas les villes enregistrées
+            val located = if (store.useLocation.value) launch {
                 _locationDenied.value = !Locator.hasPermission(app)
                 if (!_locationDenied.value) repo.locate(force)
-            }
+                updateWidget()
+            } else null
             pages.value.filterNot { it.isCurrent }.forEach { repo.refresh(it, force) }
             updateWidget()
+            located?.join()
         }
     }
 

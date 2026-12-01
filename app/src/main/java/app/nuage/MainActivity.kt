@@ -1,8 +1,14 @@
 package app.nuage
 
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -10,56 +16,78 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.rounded.NearMe
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.nuage.data.LocationProblem
 import app.nuage.ui.MainViewModel
 import app.nuage.ui.NuageTheme
 import app.nuage.ui.PlacesScreen
 import app.nuage.ui.SettingsScreen
+import app.nuage.ui.SkyBackground
 import app.nuage.ui.WeatherPage
-import app.nuage.ui.skyColors
+import app.nuage.ui.moodOf
 
 class MainActivity : ComponentActivity() {
 
     private val vm: MainViewModel by viewModels()
 
+    /** Localisation réactivée depuis les réglages rapides : on relance la recherche aussitôt. */
+    private val locationSwitch = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = vm.refreshAll(force = true)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent { NuageTheme { Root() } }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Diffusion du système : reçue même en « non exportée »
+        androidx.core.content.ContextCompat.registerReceiver(this, locationSwitch,
+            IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    override fun onStop() {
+        runCatching { unregisterReceiver(locationSwitch) }
+        super.onStop()
     }
 
     override fun onResume() {
@@ -73,9 +101,11 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Root() {
         var screen by rememberSaveable { mutableStateOf(Screen.WEATHER) }
+        var targetPage by rememberSaveable { mutableIntStateOf(-1) }
         val pages by vm.pages.collectAsStateWithLifecycle()
         val states by vm.states.collectAsStateWithLifecycle()
         val locating by vm.locating.collectAsStateWithLifecycle()
+        val problem by vm.locationProblem.collectAsStateWithLifecycle()
 
         // Premier lancement : position (approximative suffit), puis notifications
         val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -83,18 +113,19 @@ class MainActivity : ComponentActivity() {
             vm.onLocationPermissionResult()
             if (Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        val askLocation = { locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)) }
         LaunchedEffect(Unit) {
             if (!vm.store.askedPermissions) {
                 vm.store.askedPermissions = true
-                locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+                askLocation()
             }
         }
 
         when (screen) {
             Screen.PLACES -> {
                 BackHandler { screen = Screen.WEATHER }
-                PlacesScreen(vm, onBack = { screen = Screen.WEATHER },
-                    onAskLocation = { locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)) })
+                PlacesScreen(vm, onBack = { screen = Screen.WEATHER }, onAskLocation = askLocation,
+                    onOpen = { index -> targetPage = index; screen = Screen.WEATHER })
                 return
             }
             Screen.SETTINGS -> {
@@ -107,48 +138,60 @@ class MainActivity : ComponentActivity() {
 
         if (pages.isEmpty()) {
             // Ni position ni ville : on invite à en ajouter une
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(skyColors(null))), contentAlignment = Alignment.Center) {
-                androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.fillMaxSize()) {
+                SkyBackground(moodOf(null))
+                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("☁️", fontSize = 56.sp)
                     Text("Ajoute une ville pour voir sa météo.", color = Color.White, fontSize = 16.sp)
-                    androidx.compose.material3.TextButton(onClick = { screen = Screen.PLACES }) {
-                        Text("Ajouter une ville", color = Color.White, fontWeight = FontWeight.SemiBold)
-                    }
+                    TextButton(onClick = { screen = Screen.PLACES }) { Text("Ajouter une ville", color = Color.White, fontWeight = FontWeight.SemiBold) }
                 }
             }
             return
         }
 
         val pager = rememberPagerState(pageCount = { pages.size })
-        val currentPage = pages.getOrNull(pager.currentPage) ?: pages.first()
-        val sky = skyColors(states[currentPage.id]?.forecast)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(sky))) {
+        LaunchedEffect(targetPage, pages.size) {
+            if (targetPage in pages.indices) { pager.scrollToPage(targetPage); targetPage = -1 }
+        }
+        val current = pages.getOrNull(pager.currentPage) ?: pages.first()
+        val mood = moodOf(states[current.id]?.forecast)
+        Box(Modifier.fillMaxSize()) {
+            // Ciel animé selon le temps du lieu affiché (fondu en changeant de page)
+            Crossfade(mood, animationSpec = tween(600), label = "ciel") { m -> SkyBackground(m) }
             HorizontalPager(pager, Modifier.fillMaxSize(), key = { pages.getOrNull(it)?.id ?: it }) { i ->
                 val place = pages.getOrNull(i) ?: return@HorizontalPager
-                WeatherPage(place, states[place.id], locating, onRefresh = { vm.refresh(place) }, topPadding = 96.dp)
+                WeatherPage(
+                    place, states[place.id], locating, if (place.isCurrent) problem else null,
+                    onRefresh = { vm.refresh(place) },
+                    onFixLocation = { p ->
+                        when (p) {
+                            LocationProblem.DISABLED -> runCatching { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+                            LocationProblem.NO_PERMISSION -> askLocation()
+                            LocationProblem.NOT_FOUND -> vm.refresh(place)
+                        }
+                    },
+                    bottomPadding = 64.dp,
+                )
             }
-            // Barre du haut : lieu, points des pages, villes et réglages
-            // Fond opaque (couleur du ciel) : le contenu qui défile passe dessous sans chevaucher le nom du lieu
-            Box(Modifier.fillMaxWidth().background(sky.first()).statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                IconButton(onClick = { screen = Screen.PLACES }, modifier = Modifier.align(Alignment.CenterStart)) {
-                    Icon(Icons.AutoMirrored.Rounded.List, "Villes", tint = Color.White)
-                }
-                androidx.compose.foundation.layout.Column(Modifier.align(Alignment.Center).padding(horizontal = 56.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text((if (currentPage.isCurrent) "📍 " else "") + currentPage.name, color = Color.White, fontSize = 20.sp,
-                        fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (pages.size > 1) {
-                        Row(Modifier.padding(top = 4.dp)) {
-                            pages.indices.forEach { i ->
-                                Box(Modifier.padding(horizontal = 3.dp).size(6.dp).clip(CircleShape)
-                                    .background(Color.White.copy(alpha = if (i == pager.currentPage) 1f else 0.4f)))
-                            }
+            // Barre du bas : villes, pages (flèche pour « Ma position »), réglages
+            Row(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x00000000), Color(0xCC000000).copy(alpha = 0.55f), Color(0xE6000000).copy(alpha = 0.75f))))
+                    .navigationBarsPadding().padding(start = 8.dp, end = 8.dp, top = 14.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { screen = Screen.PLACES }) { Icon(Icons.AutoMirrored.Rounded.List, "Villes", tint = Color.White) }
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    pages.forEachIndexed { i, p ->
+                        val on = i == pager.currentPage
+                        val tint = Color.White.copy(alpha = if (on) 1f else 0.4f)
+                        Box(Modifier.padding(horizontal = 4.dp).size(14.dp), contentAlignment = Alignment.Center) {
+                            if (p.isCurrent) Icon(Icons.Rounded.NearMe, null, tint = tint, modifier = Modifier.size(12.dp))
+                            else Box(Modifier.size(7.dp).clip(CircleShape).background(tint))
                         }
                     }
                 }
-                IconButton(onClick = { screen = Screen.SETTINGS }, modifier = Modifier.align(Alignment.CenterEnd)) {
-                    Icon(Icons.Rounded.Settings, "Réglages", tint = Color.White)
-                }
+                IconButton(onClick = { screen = Screen.SETTINGS }) { Icon(Icons.Rounded.Settings, "Réglages", tint = Color.White) }
             }
         }
     }

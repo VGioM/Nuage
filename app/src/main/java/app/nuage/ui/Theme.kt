@@ -84,7 +84,8 @@ private val NuageType = Typography(
 
 @Composable
 fun NuageTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+    // Toujours sombre : l'appli vit sur ses ciels, les réglages restent dans la même ambiance
+    val dark = true
     val dynamic = false
     val base = if (dark) Dark else Light
     // Couleurs du fond d'écran (Android 12+) : seule la couleur d'accent change, les fonds restent neutres
