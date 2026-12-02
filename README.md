@@ -31,7 +31,7 @@
 | 📅 **10 jours** | Temps, risque de pluie, et écart min–max sur l'échelle de toute la période. |
 | 📋 **Détails** | Indice UV, lever et coucher du soleil, vent (boussole), précipitations, ressenti, humidité et point de rosée, pression, visibilité. |
 | ⚠️ **Alertes** | Orages, fortes pluies, vent violent, neige, verglas, grand froid, forte chaleur, UV très forts, et « pluie dans l'heure ». Tirées des prévisions, elles ne remplacent pas les vigilances officielles. |
-| 🧩 **Widget** | Avec le ciel du moment en fond, et plus ou moins de détails selon sa taille : temps et température ; + min/max et prochaine pluie ; + 5 prochaines heures et prochains jours. |
+| 🧩 **Widget** | Avec le ciel du moment en fond, il s'adapte à toutes les tailles : 1×1 (temps, température), étroit et haut (+ heures en colonne), large et court (+ 4 à 5 prochaines heures à côté), grand (+ 5 à 6 heures et jusqu'à 8 jours selon la hauteur). La pluie qui arrive dans l'heure passe en premier. |
 | 🔄 **Mises à jour intégrées** | Nuage prévient quand une nouvelle version sort et l'installe. |
 
 <div align="center">

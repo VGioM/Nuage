@@ -9,6 +9,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
+import android.view.View
 import android.widget.RemoteViews
 import app.nuage.MainActivity
 import app.nuage.NuageApp
@@ -26,9 +27,9 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Widget d'écran d'accueil, avec le ciel du temps qu'il fait en fond. Plus il est grand,
- * plus il montre de choses : petit (temps, température), moyen (+ min/max, pluie),
- * grand (+ 5 prochaines heures et 4 prochains jours). Mis à jour par la tâche de fond.
+ * Widget d'écran d'accueil, avec le ciel du temps qu'il fait en fond. Il s'adapte à sa taille :
+ * petit (temps, température), étroit et haut (+ heures en colonne), moyen (+ min/max, pluie),
+ * large et court (+ 4 à 6 heures sur le côté), grand (+ heures et jusqu'à 8 jours selon la hauteur). Mis à jour par la tâche de fond.
  */
 class NuageWidget : AppWidgetProvider() {
 
@@ -51,7 +52,30 @@ class NuageWidget : AppWidgetProvider() {
     }
 
     companion object {
-        private enum class Size { SMALL, MEDIUM, LARGE }
+        /** Une disposition et ce qu'elle montre (nombre d'heures, de jours ; noms longs si c'est large). */
+        private data class Spec(val layout: Int, val hours: Int = 0, val days: Int = 0, val roomy: Boolean = false)
+
+        /**
+         * Tailles minimales (dp) de chaque variante. Android 12+ prend celle qui tient et qui est la plus
+         * proche de la taille réelle ; on applique la même règle nous-mêmes avant Android 12.
+         */
+        private val SPECS: List<Pair<SizeF, Spec>> = buildList {
+            add(SizeF(40f, 40f) to Spec(R.layout.widget_small))
+            add(SizeF(40f, 150f) to Spec(R.layout.widget_tall, hours = 3))
+            add(SizeF(40f, 205f) to Spec(R.layout.widget_tall, hours = 6))
+            add(SizeF(140f, 40f) to Spec(R.layout.widget_nuage))
+            add(SizeF(230f, 50f) to Spec(R.layout.widget_wide, hours = 4))
+            add(SizeF(260f, 50f) to Spec(R.layout.widget_wide, hours = 5))
+            // En-tête + heures ≈ 145 dp, puis environ 22 dp par jour. Android accepte 16 variantes au plus.
+            fun h(days: Int) = if (days == 0) 140f else 146f + 22f * days
+            for (d in listOf(0, 3, 6)) add(SizeF(150f, h(d)) to Spec(R.layout.widget_full, hours = 5, days = d))
+            for (d in listOf(0, 2, 3, 4, 5, 6, 8)) add(SizeF(250f, h(d)) to Spec(R.layout.widget_full, hours = 6, days = d, roomy = true))
+        }.also { check(it.size <= 16) }
+
+        private fun pick(w: Float, h: Float): Spec =
+            SPECS.filter { (s, _) -> s.width <= w && s.height <= h }
+                .minByOrNull { (s, _) -> (w - s.width) * (w - s.width) + (h - s.height) * (h - s.height) }?.second
+                ?: SPECS.first().second
 
         fun updateAll(context: Context, place: Place, f: Forecast) {
             val manager = AppWidgetManager.getInstance(context)
@@ -59,72 +83,91 @@ class NuageWidget : AppWidgetProvider() {
             if (ids.isEmpty()) return
             ids.forEach { id ->
                 val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    // Android 12+ : le lanceur choisit la disposition selon la place disponible
-                    RemoteViews(mapOf(
-                        SizeF(60f, 50f) to build(context, Size.SMALL, place, f),
-                        SizeF(180f, 50f) to build(context, Size.MEDIUM, place, f),
-                        SizeF(220f, 180f) to build(context, Size.LARGE, place, f),
-                    ))
+                    // Android 12+ : le lanceur choisit la variante selon la place réelle, y compris en paysage
+                    RemoteViews(SPECS.associate { (size, spec) -> size to build(context, spec, place, f) })
                 } else {
                     val o = manager.getAppWidgetOptions(id)
-                    val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 180)
-                    val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 80)
-                    build(context, when {
-                        h >= 180 && w >= 220 -> Size.LARGE
-                        w >= 180 -> Size.MEDIUM
-                        else -> Size.SMALL
-                    }, place, f)
+                    val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250).toFloat()
+                    val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110).toFloat()
+                    build(context, pick(w, h), place, f)
                 }
                 runCatching { manager.updateAppWidget(id, views) }
             }
         }
 
-        private fun build(context: Context, size: Size, place: Place, f: Forecast): RemoteViews {
-            val layout = when (size) {
-                Size.SMALL -> R.layout.widget_small
-                Size.MEDIUM -> R.layout.widget_nuage
-                Size.LARGE -> R.layout.widget_large
-            }
-            val v = RemoteViews(context.packageName, layout)
+        private val HOUR_IDS = listOf(
+            intArrayOf(R.id.widget_h0, R.id.widget_h0_time, R.id.widget_h0_emoji, R.id.widget_h0_temp),
+            intArrayOf(R.id.widget_h1, R.id.widget_h1_time, R.id.widget_h1_emoji, R.id.widget_h1_temp),
+            intArrayOf(R.id.widget_h2, R.id.widget_h2_time, R.id.widget_h2_emoji, R.id.widget_h2_temp),
+            intArrayOf(R.id.widget_h3, R.id.widget_h3_time, R.id.widget_h3_emoji, R.id.widget_h3_temp),
+            intArrayOf(R.id.widget_h4, R.id.widget_h4_time, R.id.widget_h4_emoji, R.id.widget_h4_temp),
+            intArrayOf(R.id.widget_h5, R.id.widget_h5_time, R.id.widget_h5_emoji, R.id.widget_h5_temp),
+        )
+        private val DAY_IDS = listOf(
+            intArrayOf(R.id.widget_d0, R.id.widget_d0_name, R.id.widget_d0_prob, R.id.widget_d0_emoji, R.id.widget_d0_min, R.id.widget_d0_max),
+            intArrayOf(R.id.widget_d1, R.id.widget_d1_name, R.id.widget_d1_prob, R.id.widget_d1_emoji, R.id.widget_d1_min, R.id.widget_d1_max),
+            intArrayOf(R.id.widget_d2, R.id.widget_d2_name, R.id.widget_d2_prob, R.id.widget_d2_emoji, R.id.widget_d2_min, R.id.widget_d2_max),
+            intArrayOf(R.id.widget_d3, R.id.widget_d3_name, R.id.widget_d3_prob, R.id.widget_d3_emoji, R.id.widget_d3_min, R.id.widget_d3_max),
+            intArrayOf(R.id.widget_d4, R.id.widget_d4_name, R.id.widget_d4_prob, R.id.widget_d4_emoji, R.id.widget_d4_min, R.id.widget_d4_max),
+            intArrayOf(R.id.widget_d5, R.id.widget_d5_name, R.id.widget_d5_prob, R.id.widget_d5_emoji, R.id.widget_d5_min, R.id.widget_d5_max),
+            intArrayOf(R.id.widget_d6, R.id.widget_d6_name, R.id.widget_d6_prob, R.id.widget_d6_emoji, R.id.widget_d6_min, R.id.widget_d6_max),
+            intArrayOf(R.id.widget_d7, R.id.widget_d7_name, R.id.widget_d7_prob, R.id.widget_d7_emoji, R.id.widget_d7_min, R.id.widget_d7_max),
+        )
+
+        private fun build(context: Context, spec: Spec, place: Place, f: Forecast): RemoteViews {
+            val v = RemoteViews(context.packageName, spec.layout)
             val c = f.current
             val today = f.daily.firstOrNull { it.date == c.time.toLocalDate() }
+            val rain = Alerts.rainSoon(f)?.let { (t, _) -> "🌧 " + context.getString(R.string.widget_rain_at, t.format(HM)).replaceFirstChar { it.uppercase() } }
+            val minMax = today?.let { "${it.max.roundToInt()}° / ${it.min.roundToInt()}°" }
+            val label = WeatherCodes.label(c.code)
             v.setInt(R.id.widget_root, "setBackgroundResource", background(moodOf(f)))
             v.setTextViewText(R.id.widget_emoji, WeatherCodes.emoji(c.code, c.isDay))
             v.setTextViewText(R.id.widget_place, (if (place.isCurrent) "📍 " else "") + place.name)
             v.setTextViewText(R.id.widget_temp, "${c.temperature.roundToInt()}°")
-            if (size != Size.SMALL) {
-                val minMax = today?.let { " · ${it.max.roundToInt()}° / ${it.min.roundToInt()}°" }.orEmpty()
-                val rain = Alerts.rainSoon(f)?.let { (t, _) -> " · " + context.getString(R.string.widget_rain_at, t.format(HM)) }.orEmpty()
-                v.setTextViewText(R.id.widget_detail, if (size == Size.LARGE) WeatherCodes.label(c.code) + minMax else WeatherCodes.label(c.code) + minMax + rain)
-            }
-            if (size == Size.LARGE) {
-                val start = c.time.withMinute(0)
-                val hours = f.hourly.filter { it.time.isAfter(start) }.take(5)
-                val hourIds = listOf(
-                    Triple(R.id.widget_h0_time, R.id.widget_h0_emoji, R.id.widget_h0_temp),
-                    Triple(R.id.widget_h1_time, R.id.widget_h1_emoji, R.id.widget_h1_temp),
-                    Triple(R.id.widget_h2_time, R.id.widget_h2_emoji, R.id.widget_h2_temp),
-                    Triple(R.id.widget_h3_time, R.id.widget_h3_emoji, R.id.widget_h3_temp),
-                    Triple(R.id.widget_h4_time, R.id.widget_h4_emoji, R.id.widget_h4_temp),
-                )
-                hourIds.forEachIndexed { i, (time, emoji, temp) ->
-                    val h = hours.getOrNull(i)
-                    v.setTextViewText(time, h?.let { "${it.time.hour} h" } ?: "")
-                    v.setTextViewText(emoji, h?.let { WeatherCodes.emoji(it.code, it.isDay) } ?: "")
-                    v.setTextViewText(temp, h?.let { "${it.temperature.roundToInt()}°" } ?: "")
+            // Ligne de détail : la pluie qui arrive passe avant tout le reste
+            when (spec.layout) {
+                R.layout.widget_tall -> v.setTextViewText(R.id.widget_detail, rain ?: minMax ?: label)
+                R.layout.widget_nuage, R.layout.widget_wide ->
+                    v.setTextViewText(R.id.widget_detail, rain ?: listOfNotNull(minMax, label).joinToString(" · "))
+                R.layout.widget_full -> {
+                    v.setTextViewText(R.id.widget_detail, rain ?: label)
+                    v.setTextViewText(R.id.widget_minmax, today?.let { "Max. ${it.max.roundToInt()}°  Min. ${it.min.roundToInt()}°" } ?: "")
                 }
-                val days = f.daily.filter { it.date.isAfter(c.time.toLocalDate()) }.take(4)
-                val dayIds = listOf(
-                    Triple(R.id.widget_d0_name, R.id.widget_d0_emoji, R.id.widget_d0_temps),
-                    Triple(R.id.widget_d1_name, R.id.widget_d1_emoji, R.id.widget_d1_temps),
-                    Triple(R.id.widget_d2_name, R.id.widget_d2_emoji, R.id.widget_d2_temps),
-                    Triple(R.id.widget_d3_name, R.id.widget_d3_emoji, R.id.widget_d3_temps),
-                )
-                dayIds.forEachIndexed { i, (name, emoji, temps) ->
+            }
+            // Prochaines heures
+            val start = c.time.withMinute(0)
+            val hours = f.hourly.filter { it.time.isAfter(start) }.take(spec.hours)
+            if (spec.layout != R.layout.widget_small && spec.layout != R.layout.widget_nuage) {
+                HOUR_IDS.forEachIndexed { i, (box, time, emoji, temp) ->
+                    val h = hours.getOrNull(i)
+                    v.setViewVisibility(box, if (h == null) View.GONE else View.VISIBLE)
+                    if (h != null) {
+                        v.setTextViewText(time, "${h.time.hour} h")
+                        v.setTextViewText(emoji, WeatherCodes.emoji(h.code, h.isDay))
+                        v.setTextViewText(temp, "${h.temperature.roundToInt()}°")
+                    }
+                }
+            }
+            // Prochains jours
+            if (spec.layout == R.layout.widget_full) {
+                val days = f.daily.filter { it.date.isAfter(c.time.toLocalDate()) }.take(spec.days)
+                v.setViewVisibility(R.id.widget_days, if (days.isEmpty()) View.GONE else View.VISIBLE)
+                DAY_IDS.forEachIndexed { i, (box, name, prob, emoji, min, max) ->
                     val d = days.getOrNull(i)
-                    v.setTextViewText(name, d?.date?.dayOfWeek?.getDisplayName(TextStyle.FULL, Locale.getDefault())?.replaceFirstChar { it.uppercase() } ?: "")
-                    v.setTextViewText(emoji, d?.let { WeatherCodes.emoji(it.code) } ?: "")
-                    v.setTextViewText(temps, d?.let { "${it.max.roundToInt()}°  ${it.min.roundToInt()}°" } ?: "")
+                    v.setViewVisibility(box, if (d == null) View.GONE else View.VISIBLE)
+                    if (d != null) {
+                        val style = if (spec.roomy) TextStyle.FULL else TextStyle.SHORT
+                        val dayName = if (i == 0) "Demain" else d.date.dayOfWeek.getDisplayName(style, Locale.getDefault()).replaceFirstChar { it.uppercase() }
+                        v.setTextViewText(name, dayName)
+                        // Risque de pluie seulement s'il compte, et seulement si on a la place
+                        val p = d.precipProbability.takeIf { spec.roomy && it >= 20 }
+                        v.setViewVisibility(prob, if (p == null) View.GONE else View.VISIBLE)
+                        v.setTextViewText(prob, p?.let { "$it %" } ?: "")
+                        v.setTextViewText(emoji, WeatherCodes.emoji(d.code))
+                        v.setTextViewText(min, "${d.min.roundToInt()}°")
+                        v.setTextViewText(max, "${d.max.roundToInt()}°")
+                    }
                 }
             }
             val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java),
@@ -132,6 +175,8 @@ class NuageWidget : AppWidgetProvider() {
             v.setOnClickPendingIntent(R.id.widget_root, open)
             return v
         }
+
+        private operator fun IntArray.component6() = this[5]
 
         /** Fond du widget selon le ciel (mêmes couleurs que dans l'appli). */
         private fun background(m: SkyMood): Int {
