@@ -27,6 +27,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.Grass
+import androidx.compose.material.icons.rounded.Masks
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.Thermostat
@@ -79,6 +84,12 @@ import app.nuage.data.PlaceWeather
 import app.nuage.data.WeatherAlert
 import app.nuage.data.WeatherCodes
 import app.nuage.data.windDirectionLabel
+import app.nuage.data.AirQuality
+import app.nuage.data.Moon
+import app.nuage.data.Pollen
+import app.nuage.data.Texts
+import app.nuage.data.Units
+import app.nuage.data.Vigilance
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -118,6 +129,8 @@ fun WeatherPage(
     problem: LocationProblem?,
     onRefresh: () -> Unit,
     onFixLocation: (LocationProblem) -> Unit,
+    onOpenDay: (java.time.LocalDate) -> Unit,
+    onOpenRadar: () -> Unit,
     bottomPadding: Dp,
 ) {
     val f = weather?.forecast
@@ -157,14 +170,17 @@ fun WeatherPage(
                     }
                     return@LazyColumn
                 }
+                weather.vigilances?.takeIf { it.isNotEmpty() }?.let { v -> item { VigilanceCard(v) } }
                 val alerts = Alerts.upcoming(f)
                 if (alerts.isNotEmpty()) item { AlertsCard(alerts) }
                 item { HourlyCard(f) }
                 if (f.nextHours.any { it.precipitation >= 0.1 } || f.current.precipitation >= 0.1) item { RainCard(f) }
-                item { DailyCard(f) }
-                item { TileGrid(f) }
+                item { RadarCard(onOpenRadar) }
+                item { DailyCard(f, onOpenDay) }
+                item { TileGrid(f, weather.air) }
+                item { MoonCard(place, f) }
                 item {
-                    Text("Prévisions Open-Meteo · lieux OpenStreetMap" + (weather.error?.let { " · $it" } ?: ""), color = Dim, fontSize = 11.sp,
+                    Text("Prévisions et air Open-Meteo · lieux OpenStreetMap · vigilances MeteoAlarm" + (weather.error?.let { " · $it" } ?: ""), color = Dim, fontSize = 11.sp,
                         modifier = Modifier.fillMaxWidth().padding(16.dp), textAlign = TextAlign.Center)
                 }
             }
@@ -178,7 +194,7 @@ fun WeatherPage(
                 .statusBarsPadding().padding(top = 8.dp, bottom = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(place.name, color = White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${f.current.temperature.roundToInt()}°  |  ${WeatherCodes.label(f.current.code)}", color = Dim, fontSize = 15.sp)
+                Text("${Units.temp(f.current.temperature)}  |  ${WeatherCodes.label(f.current.code)}", color = Dim, fontSize = 15.sp)
             }
         }
     }
@@ -194,9 +210,9 @@ private fun BigHeader(place: Place, f: Forecast?, collapse: Float) {
         if (place.isCurrent) Text("MA POSITION", color = Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp)
         Text(place.name, color = White, fontSize = 34.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp))
         if (f == null) return@Column
-        Text("${f.current.temperature.roundToInt()}°", color = White, fontSize = 102.sp, fontWeight = FontWeight.Thin, modifier = Modifier.offset(x = 12.dp))
+        Text(Units.temp(f.current.temperature), color = White, fontSize = 102.sp, fontWeight = FontWeight.Thin, modifier = Modifier.offset(x = 12.dp))
         Text(WeatherCodes.label(f.current.code), color = Dim, fontSize = 20.sp, fontWeight = FontWeight.Medium)
-        if (today != null) Text("Max. ${today.max.roundToInt()}°  Min. ${today.min.roundToInt()}°", color = White, fontSize = 19.sp,
+        if (today != null) Text("Max. ${Units.temp(today.max)}  Min. ${Units.temp(today.min)}", color = White, fontSize = 19.sp,
             fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
     }
 }
@@ -244,25 +260,6 @@ private fun AlertsCard(alerts: List<WeatherAlert>) {
     }
 }
 
-/** Phrase de résumé des prochaines heures (« Couvert jusqu'à 18 h, puis averses. Pluie probable vers 21 h. »). */
-private fun summary(f: Forecast): String {
-    val start = f.current.time.withMinute(0)
-    val next = f.hourly.filter { !it.time.isBefore(start) }.take(24)
-    if (next.isEmpty()) return WeatherCodes.label(f.current.code)
-    val firstWet = next.firstOrNull { it.precipProbability >= 50 && WeatherCodes.isWet(it.code) }
-    // Point de départ : le temps actuel (le même que l'en-tête)
-    val nowKind = WeatherCodes.kind(f.current.code)
-    val change = next.drop(1).firstOrNull { WeatherCodes.kind(it.code) != nowKind }
-    val gust = next.maxByOrNull { it.windGusts }?.takeIf { it.windGusts >= 50 }
-    return buildString {
-        append(WeatherCodes.label(f.current.code))
-        if (change != null) append(" jusqu'à ${change.time.hour} h, puis ${WeatherCodes.label(change.code).lowercase()}")
-        append(". ")
-        if (firstWet != null && !WeatherCodes.isWet(f.current.code)) append("Pluie probable vers ${firstWet.time.hour} h. ")
-        if (gust != null) append("Rafales jusqu'à ${gust.windGusts.roundToInt()} km/h.")
-    }.trim()
-}
-
 /** Une case de la frise horaire : une heure, ou un lever/coucher de soleil glissé entre deux heures. */
 private sealed interface HourItem { val time: LocalDateTime }
 private data class HourSlot(val h: HourWeather, override val time: LocalDateTime = h.time) : HourItem
@@ -278,7 +275,7 @@ private fun HourlyCard(f: Forecast) {
         (hours + sun).sortedBy { it.time }
     }
     GlassCard(null, null) {
-        Text(summary(f), color = White, fontSize = 15.sp)
+        Text(Texts.nextHours(f), color = White, fontSize = 15.sp)
         Box(Modifier.fillMaxWidth().padding(vertical = 10.dp).height(0.5.dp).background(Faint))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(items.size) { i ->
@@ -301,7 +298,7 @@ private fun HourCell(h: HourWeather, isNow: Boolean) {
                 if (h.precipProbability >= 20) Text("${h.precipProbability} %", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        Text("${h.temperature.roundToInt()}°", color = White, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+        Text(Units.temp(h.temperature), color = White, fontSize = 18.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -331,7 +328,7 @@ private fun RainCard(f: Forecast) {
         val max = q.maxOf { it.precipitation }.coerceAtLeast(0.5)
         var selected by remember(q) { mutableIntStateOf(q.indices.maxBy { q[it].precipitation }) }
         Spacer(Modifier.height(8.dp))
-        Text("${q[selected].time.format(hm)} : ${"%.1f".format(q[selected].precipitation)} mm", color = Dim, fontSize = 12.sp)
+        Text("${q[selected].time.format(hm)} : ${Units.precip(q[selected].precipitation)}", color = Dim, fontSize = 12.sp)
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             q.forEachIndexed { i, r ->
@@ -355,7 +352,7 @@ private fun RainCard(f: Forecast) {
 
 /** 10 jours : barre de l'écart min–max, colorée selon la température, sur l'échelle de toute la période. */
 @Composable
-private fun DailyCard(f: Forecast) {
+private fun DailyCard(f: Forecast, onOpenDay: (java.time.LocalDate) -> Unit) {
     val days = f.daily
     if (days.isEmpty()) return
     val lo = days.minOf { it.min }
@@ -363,21 +360,25 @@ private fun DailyCard(f: Forecast) {
     GlassCard("Prévisions sur ${days.size} jours", Icons.Rounded.CalendarMonth) {
         days.forEachIndexed { i, d ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(0.5.dp).background(Faint))
-            DayRow(d, if (i == 0) f.current.temperature else null, lo, hi)
+            Box(Modifier.clickable { onOpenDay(d.date) }) {
+                DayRow(d, if (d.date == f.current.time.toLocalDate()) f.current.temperature else null, lo, hi)
+            }
         }
+        Text("Touche un jour pour voir son détail heure par heure.", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
     }
 }
 
 @Composable
 private fun DayRow(d: DayWeather, now: Double?, lo: Double, hi: Double) {
-    val name = if (now != null) "Auj." else d.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).replaceFirstChar { it.uppercase() }
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val name = if (now != null) "Auj." else d.date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale).replaceFirstChar { it.uppercase() }
     Row(Modifier.fillMaxWidth().height(50.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(name, color = White, fontSize = 17.sp, fontWeight = FontWeight.Medium, modifier = Modifier.width(56.dp))
         Column(Modifier.width(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(WeatherCodes.emoji(d.code), fontSize = 20.sp)
             if (d.precipProbability >= 30) Text("${d.precipProbability} %", color = Blue, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
         }
-        Text("${d.min.roundToInt()}°", color = Dim, fontSize = 17.sp, modifier = Modifier.width(40.dp), textAlign = TextAlign.End)
+        Text(Units.temp(d.min), color = Dim, fontSize = 17.sp, modifier = Modifier.width(44.dp), textAlign = TextAlign.End)
         Canvas(Modifier.weight(1f).height(6.dp).padding(horizontal = 10.dp)) {
             val span = (hi - lo).coerceAtLeast(1.0)
             val r = size.height / 2
@@ -392,14 +393,14 @@ private fun DayRow(d: DayWeather, now: Double?, lo: Double, hi: Double) {
                 drawCircle(Color.White, radius = r + 0.5f, center = Offset(xn, r))
             }
         }
-        Text("${d.max.roundToInt()}°", color = White, fontSize = 17.sp, modifier = Modifier.width(40.dp))
+        Text(Units.temp(d.max), color = White, fontSize = 17.sp, modifier = Modifier.width(44.dp))
     }
 }
 
 // ---------------------------------------------------------------- Tuiles
 
 @Composable
-private fun TileGrid(f: Forecast) {
+private fun TileGrid(f: Forecast, air: AirQuality?) {
     val c = f.current
     val today = f.daily.firstOrNull { it.date == c.time.toLocalDate() }
     val tomorrow = f.daily.firstOrNull { it.date == c.time.toLocalDate().plusDays(1) }
@@ -410,6 +411,8 @@ private fun TileGrid(f: Forecast) {
         { m -> RainTodayTile(today, tomorrow, m) },
         { m -> FeelsTile(c.feelsLike, c.temperature, c.windSpeed, c.humidity, m) },
         { m -> HumidityTile(c.humidity, c.temperature, m) },
+        { m -> AirTile(air, m) },
+        { m -> PollenTile(air, m) },
         { m -> PressureTile(c.pressure, m) },
         { m -> VisibilityTile(c.visibilityKm, m) },
     )
@@ -527,28 +530,28 @@ private fun WindTile(speed: Double, gusts: Double, direction: Int, modifier: Mod
             Text("O", color = Dim, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterStart).offset(x = 22.dp))
             Text("E", color = Dim, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterEnd).offset(x = (-22).dp))
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("${speed.roundToInt()}", color = White, fontSize = 22.sp, fontWeight = FontWeight.Medium)
-                Text("km/h", color = White, fontSize = 11.sp)
+                Text(Units.windNumber(speed), color = White, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+                Text(Units.settings.wind.label, color = White, fontSize = 11.sp)
             }
         }
-        Note("${windDirectionLabel(direction)}" + if (gusts > speed + 5) " · rafales ${gusts.roundToInt()} km/h" else "")
+        Note(windDirectionLabel(direction) + if (gusts > speed + 5) " · rafales ${Units.wind(gusts)}" else "")
     }
 }
 
 @Composable
 private fun RainTodayTile(today: DayWeather?, tomorrow: DayWeather?, modifier: Modifier) {
     Tile("Précipitations", Icons.Rounded.Umbrella, modifier) {
-        BigValue("${"%.1f".format(today?.precipitation ?: 0.0)} mm")
+        BigValue(Units.precip(today?.precipitation ?: 0.0))
         Text("aujourd'hui", color = White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.weight(1f))
-        Note(tomorrow?.let { "${"%.1f".format(it.precipitation)} mm prévus demain." } ?: "")
+        Note(tomorrow?.let { "${Units.precip(it.precipitation)} prévus demain." } ?: "")
     }
 }
 
 @Composable
 private fun FeelsTile(feels: Double, temp: Double, wind: Double, humidity: Int, modifier: Modifier) {
     Tile("Ressenti", Icons.Rounded.Thermostat, modifier) {
-        BigValue("${feels.roundToInt()}°")
+        BigValue(Units.temp(feels))
         Spacer(Modifier.weight(1f))
         Note(when {
             feels < temp - 1.5 && wind >= 15 -> "Le vent rend la température plus fraîche."
@@ -570,7 +573,7 @@ private fun HumidityTile(humidity: Int, temp: Double, modifier: Modifier) {
     Tile("Humidité", Icons.Rounded.WaterDrop, modifier) {
         BigValue("$humidity %")
         Spacer(Modifier.weight(1f))
-        Note("Le point de rosée est de ${dew.roundToInt()}° actuellement.")
+        Note("Le point de rosée est de ${Units.temp(dew)} actuellement.")
     }
 }
 
@@ -593,8 +596,8 @@ private fun PressureTile(pressure: Double, modifier: Modifier) {
                     Offset(c.x + cos(ang) * r, c.y + sin(ang) * r), 4f, StrokeCap.Round)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("${pressure.roundToInt()}", color = White, fontSize = 22.sp, fontWeight = FontWeight.Medium)
-                Text("hPa", color = White, fontSize = 11.sp)
+                Text(Units.pressureNumber(pressure), color = White, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+                Text(Units.settings.pressure.label, color = White, fontSize = 11.sp)
             }
         }
         Note(when {
@@ -608,7 +611,7 @@ private fun PressureTile(pressure: Double, modifier: Modifier) {
 @Composable
 private fun VisibilityTile(km: Double?, modifier: Modifier) {
     Tile("Visibilité", Icons.Rounded.Visibility, modifier) {
-        BigValue(if (km == null) "—" else if (km >= 10) "${km.roundToInt()} km" else "${"%.1f".format(km)} km")
+        BigValue(if (km == null) "—" else Units.distance(km))
         Spacer(Modifier.weight(1f))
         Note(when {
             km == null -> ""
@@ -617,5 +620,121 @@ private fun VisibilityTile(km: Double?, modifier: Modifier) {
             km < 15 -> "Visibilité correcte."
             else -> "Excellente visibilité."
         })
+    }
+}
+
+@Composable
+private fun AirTile(air: AirQuality?, modifier: Modifier) {
+    Tile("Qualité de l'air", Icons.Rounded.Masks, modifier) {
+        val aqi = air?.aqi
+        val level = air?.level
+        BigValue(aqi?.toString() ?: "—")
+        Text(level?.let { AirQuality.LEVELS[it] } ?: "Indisponible", color = White, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Spacer(Modifier.height(8.dp))
+        // Indice européen : 0 à 100 et plus, du vert au violet
+        Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+            drawRoundRect(Brush.horizontalGradient(listOf(Color(0xFF50F0E6), Color(0xFF50CCAA), Color(0xFFF0E641), Color(0xFFFF5050),
+                Color(0xFF960032), Color(0xFF7D2181))), cornerRadius = CornerRadius(size.height / 2))
+            if (aqi != null) {
+                val x = (aqi / 110f).coerceIn(0f, 1f) * size.width
+                drawCircle(Color.Black.copy(alpha = 0.4f), radius = size.height * 0.85f, center = Offset(x, size.height / 2))
+                drawCircle(Color.White, radius = size.height * 0.6f, center = Offset(x, size.height / 2))
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Note(when {
+            air == null || aqi == null -> "Pas de données pour l'instant."
+            air.pm25 != null && level != null && level >= 2 -> "Particules fines : ${air.pm25.roundToInt()} µg/m³."
+            level != null && level <= 1 -> "Air de bonne qualité."
+            else -> "Indice européen (EAQI)."
+        })
+    }
+}
+
+@Composable
+private fun PollenTile(air: AirQuality?, modifier: Modifier) {
+    Tile("Pollens", Icons.Rounded.Grass, modifier) {
+        val pollen = air?.pollenToday
+        val worst = pollen?.entries?.maxByOrNull { it.key.level(it.value) * 100000 + it.value }
+        val level = worst?.let { it.key.level(it.value) } ?: 0
+        BigValue(if (pollen == null) "—" else Pollen.LEVELS[level])
+        Spacer(Modifier.weight(1f))
+        Note(when {
+            air == null -> "Pas de données pour l'instant."
+            pollen == null -> "Pas de prévision de pollens ici (Europe seulement)."
+            level == 0 -> "Pas de pollen notable aujourd'hui."
+            else -> pollen.entries.filter { it.key.level(it.value) > 0 }.sortedByDescending { it.key.level(it.value) }.take(2)
+                .joinToString(", ") { "${it.key.label} : ${Pollen.LEVELS[it.key.level(it.value)].lowercase()}" } + " (aujourd'hui)."
+        })
+    }
+}
+
+/** Vigilances officielles (Météo-France et services européens, via MeteoAlarm). Toucher pour lire les conseils. */
+@Composable
+private fun VigilanceCard(list: List<Vigilance>) {
+    GlassCard("Vigilances officielles", Icons.Rounded.Warning) {
+        list.forEachIndexed { i, v ->
+            var open by remember(v.key) { androidx.compose.runtime.mutableStateOf(false) }
+            if (i > 0) Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(0.5.dp).background(Faint))
+            Column(Modifier.fillMaxWidth().clickable { open = !open }) {
+                Text("${v.dot} ${v.emoji}  ${v.title}", color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(app.nuage.work.Background.period(v) + " · " + v.area, color = Dim, fontSize = 14.sp)
+                val text = listOf(v.description, v.instruction).filter { it.isNotBlank() }.joinToString("\n\n")
+                if (text.isNotBlank()) Text(text, color = White, fontSize = 14.sp, maxLines = if (open) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        Text("Source : ${list.first().sender.ifBlank { "service météo national" }}, via MeteoAlarm.", color = Dim, fontSize = 11.sp,
+            modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+@Composable
+private fun RadarCard(onOpen: () -> Unit) {
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Glass)
+        .border(0.5.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(18.dp)).clickable(onClick = onOpen).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.Map, null, tint = White, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Radar de pluie", color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text("La pluie des 2 dernières heures, sur la carte", color = Dim, fontSize = 13.sp)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Dim)
+    }
+}
+
+/** Lune : phase, part éclairée, lever et coucher, prochaine pleine lune (calculés sur le téléphone). */
+@Composable
+private fun MoonCard(place: Place, f: Forecast) {
+    val zone = remember(f.timezone) { runCatching { java.time.ZoneId.of(f.timezone) }.getOrDefault(java.time.ZoneId.systemDefault()) }
+    val date = f.current.time.toLocalDate()
+    val info = remember(date, place.lat, place.lon, zone) {
+        val phase = Moon.phase(f.current.time.atZone(zone).toInstant())
+        Triple(phase, Moon.times(date, place.lat, place.lon, zone), Moon.nextFullMoon(date, zone))
+    }
+    val (phase, times, full) = info
+    GlassCard("Lune", Icons.Rounded.DarkMode) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(phase.emoji, fontSize = 46.sp)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(phase.name, color = White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text("Éclairée à ${(phase.fraction * 100).roundToInt()} %", color = Dim, fontSize = 14.sp)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth()) {
+            listOf(
+                "Lever" to (times.rise?.format(hm) ?: if (times.alwaysUp) "toute la nuit" else "—"),
+                "Coucher" to (times.set?.format(hm) ?: "—"),
+                "Pleine lune" to (full?.let { if (it == date) "aujourd'hui" else it.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())) } ?: "—"),
+            ).forEach { (k, v) ->
+                Column(Modifier.weight(1f)) {
+                    Text(k, color = Dim, fontSize = 12.sp)
+                    Text(v, color = White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
     }
 }

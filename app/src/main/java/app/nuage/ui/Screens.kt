@@ -51,14 +51,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nuage.BuildConfig
 import app.nuage.data.Locator
+import app.nuage.data.Units
 import app.nuage.data.WeatherCodes
 import app.nuage.update.Updater
-import kotlin.math.roundToInt
 
 @Composable
 private fun TopBar(title: String, onBack: () -> Unit) {
     val c = Nuage.colors
-    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, top = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour", tint = c.accent) }
         Text(title, color = c.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
     }
@@ -86,6 +86,22 @@ private fun SwitchRow(title: String, subtitle: String?, checked: Boolean, enable
     }
 }
 
+/** Rangée de choix exclusifs (pastilles), avec un titre au-dessus. */
+@Composable
+private fun <T> ChoiceRow(title: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+    val c = Nuage.colors
+    Text(title, color = c.text, fontSize = 16.sp, modifier = Modifier.padding(start = 16.dp, top = 12.dp))
+    Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+        options.forEach { (value, label) ->
+            val on = value == selected
+            Box(Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(10.dp))
+                .background(if (on) c.accent else c.background).clickable { onSelect(value) }, contentAlignment = Alignment.Center) {
+                Text(label, color = if (on) c.onAccent else c.text, fontSize = 14.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- Villes
 
 @Composable
@@ -102,9 +118,9 @@ fun PlacesScreen(vm: MainViewModel, onBack: () -> Unit, onAskLocation: () -> Uni
     val hasPermission = Locator.hasPermission(context)
     val white = androidx.compose.ui.graphics.Color.White
 
-    LazyColumn(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF05070D)), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF05070D)).statusBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, top = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour", tint = white) }
                 Text("Météo", color = white, fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 if (places.isNotEmpty()) TextButton(onClick = { editing = !editing }) {
@@ -171,9 +187,9 @@ fun PlacesScreen(vm: MainViewModel, onBack: () -> Unit, onAskLocation: () -> Uni
                     } else if (f != null) {
                         val today = f.daily.firstOrNull { it.date == f.current.time.toLocalDate() }
                         Column(Modifier.fillMaxHeight(), horizontalAlignment = Alignment.End) {
-                            Text("${f.current.temperature.roundToInt()}°", color = white, fontSize = 44.sp, fontWeight = FontWeight.Light)
+                            Text(Units.temp(f.current.temperature), color = white, fontSize = 44.sp, fontWeight = FontWeight.Light)
                             Spacer(Modifier.weight(1f))
-                            if (today != null) Text("Max. ${today.max.roundToInt()}°  Min. ${today.min.roundToInt()}°", color = white, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            if (today != null) Text("Max. ${Units.temp(today.max)}  Min. ${Units.temp(today.min)}", color = white, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -206,6 +222,11 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val alerts by vm.store.alerts.collectAsStateWithLifecycle()
     val rainSoon by vm.store.rainSoon.collectAsStateWithLifecycle()
     val autoUpdate by vm.store.autoCheckUpdates.collectAsStateWithLifecycle()
+    val vigilance by vm.store.vigilanceAlerts.collectAsStateWithLifecycle()
+    val morning by vm.store.morning.collectAsStateWithLifecycle()
+    val morningTime by vm.store.morningTime.collectAsStateWithLifecycle()
+    var pickTime by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val units = Units.settings
     val update by vm.updater.state.collectAsStateWithLifecycle()
 
     // Position en arrière-plan : Android demande « Toujours autoriser » dans ses propres réglages
@@ -216,7 +237,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
-    LazyColumn(Modifier.fillMaxSize().background(c.background), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize().background(c.background).statusBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item { TopBar("Réglages", onBack) }
         item {
             Section("En déplacement",
@@ -229,25 +250,47 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
                 }
                 HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = c.separator)
-                Text("Mise à jour régulière (widget, alertes)", color = c.text, fontSize = 16.sp, modifier = Modifier.padding(start = 16.dp, top = 12.dp))
-                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                    listOf(15, 30, 60).forEach { m ->
-                        val on = m == interval
-                        androidx.compose.foundation.layout.Box(Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(10.dp))
-                            .background(if (on) c.accent else c.background).clickable {
-                                vm.store.setRefreshInterval(m); app.nuage.work.Background.schedule(context, replace = true)
-                            }, contentAlignment = Alignment.Center) {
-                            Text(if (m < 60) "$m min" else "1 h", color = if (on) c.onAccent else c.text, fontSize = 14.sp)
-                        }
-                    }
+                ChoiceRow("Mise à jour régulière (widgets, alertes)", listOf(15 to "15 min", 30 to "30 min", 60 to "1 h"), interval) { m ->
+                    vm.store.setRefreshInterval(m); app.nuage.work.Background.schedule(context, replace = true)
                 }
                 Text("15 min est le plus court qu'Android autorise pour une appli en arrière-plan.", color = c.textSecondary, fontSize = 12.sp,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
             }
         }
         item {
-            Section("Notifications", "Alertes tirées des prévisions (orages, fortes pluies, vent violent, neige, verglas, grand froid, forte chaleur, UV). " +
-                "Elles ne remplacent pas les vigilances officielles.") {
+            Section("Unités") {
+                ChoiceRow("Température", listOf(Units.Temp.C to "°C", Units.Temp.F to "°F"), units.temp) { vm.setUnits(units.copy(temp = it)) }
+                ChoiceRow("Vent", Units.Wind.entries.map { it to it.label }, units.wind) { vm.setUnits(units.copy(wind = it)) }
+                ChoiceRow("Pluie", listOf(Units.Precip.MM to "mm", Units.Precip.IN to "pouces"), units.precip) { vm.setUnits(units.copy(precip = it)) }
+                ChoiceRow("Pression", Units.Pressure.entries.map { it to it.label }, units.pressure) { vm.setUnits(units.copy(pressure = it)) }
+                ChoiceRow("Distance", listOf(Units.Distance.KM to "km", Units.Distance.MI to "miles"), units.distance) { vm.setUnits(units.copy(distance = it)) }
+            }
+        }
+        item {
+            Section("Résumé du matin", "Chaque jour à l'heure choisie : le temps de la journée, les températures, la pluie, le vent et " +
+                "les vigilances, pour ta position (ou ta première ville). Il arrive à l'heure, même téléphone en veille.") {
+                SwitchRow("Résumé du matin", null, morning) { on ->
+                    vm.store.setMorning(on)
+                    app.nuage.work.Background.scheduleMorning(context)
+                    if (on && Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = c.separator)
+                Row(Modifier.fillMaxWidth().clickable(enabled = morning) { pickTime = true }.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("Heure", color = if (morning) c.text else c.textSecondary, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                    Text("%02d:%02d".format(morningTime / 60, morningTime % 60), color = if (morning) c.accent else c.textSecondary, fontSize = 16.sp)
+                }
+            }
+        }
+        item {
+            Section("Notifications", "Les vigilances officielles viennent de Météo-France (et des services des autres pays d'Europe) via " +
+                "MeteoAlarm ; on te prévient pour l'orange et le rouge. Les alertes météo sont tirées des prévisions (orages, fortes pluies, " +
+                "vent violent, neige, verglas, grand froid, forte chaleur, UV).") {
+                SwitchRow("Vigilances officielles", "Orange et rouge", vigilance) { on ->
+                    vm.store.setVigilanceAlerts(on)
+                    if (on && Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = c.separator)
                 SwitchRow("Alertes météo", null, alerts) { on ->
                     vm.store.setAlerts(on)
                     if (on && Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -260,7 +303,9 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
         }
         item {
-            Section("Widget", "Appui long sur l'écran d'accueil › Widgets › Nuage. Il affiche « Ma position », ou la première ville enregistrée.") {}
+            Section("Widgets", "Appui long sur l'écran d'accueil › Widgets › Nuage. Chaque widget affiche le lieu de ton choix : par défaut " +
+                "« Ma position » (ou ta première ville) ; pour en changer, appui long sur le widget › Configurer. Tu peux en mettre plusieurs, " +
+                "un par ville, et leur donner la taille que tu veux.") {}
         }
         item {
             Section("Mises à jour de Nuage", when (val u = update) {
@@ -284,11 +329,31 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
         }
         item {
             Section("À propos", null) {
-                Text("Prévisions : Open-Meteo (gratuit, sans compte, modèles nationaux comme Météo-France).\n" +
-                    "Noms des lieux : OpenStreetMap.\nAucun compte, aucune publicité, aucun pistage : tes lieux restent sur le téléphone.",
+                Text("Prévisions, qualité de l'air et pollens : Open-Meteo (gratuit, sans compte, modèles nationaux comme Météo-France).\n" +
+                    "Vigilances : MeteoAlarm. Radar : RainViewer. Cartes et noms des lieux : OpenStreetMap.\n" +
+                    "Aucun compte, aucune publicité, aucun pistage : tes lieux restent sur le téléphone ; seules les coordonnées des lieux " +
+                    "affichés sont envoyées à ces services.",
                     color = c.textSecondary, fontSize = 14.sp, modifier = Modifier.padding(16.dp))
             }
             Spacer(Modifier.height(8.dp).navigationBarsPadding())
         }
     }
+    if (pickTime) MorningTimeDialog(morningTime, onDismiss = { pickTime = false }) { minutes ->
+        vm.store.setMorningTime(minutes)
+        app.nuage.work.Background.scheduleMorning(context)
+        pickTime = false
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun MorningTimeDialog(minutes: Int, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
+    val state = androidx.compose.material3.rememberTimePickerState(initialHour = minutes / 60, initialMinute = minutes % 60, is24Hour = true)
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = { onConfirm(state.hour * 60 + state.minute) }) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+        title = { Text("Heure du résumé") },
+        text = { androidx.compose.material3.TimePicker(state) },
+    )
 }

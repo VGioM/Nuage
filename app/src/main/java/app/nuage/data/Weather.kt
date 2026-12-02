@@ -46,6 +46,9 @@ data class HourWeather(
     val windGusts: Double,
     val isDay: Boolean,
     val snowfall: Double,
+    val feelsLike: Double = temperature,
+    val humidity: Int = 0,
+    val uvIndex: Double = 0.0,
 )
 
 data class DayWeather(

@@ -9,6 +9,11 @@
     <!-- Seulement si l'option « Position en arrière-plan » est activée -->
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Reprogrammer le résumé du matin après un redémarrage -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Résumé du matin à l'heure dite (sinon Android peut le décaler jusqu'à une heure) -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <!-- Installer les mises à jour de Nuage téléchargées depuis GitHub -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -42,6 +47,31 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_nuage_info" />
+        </receiver>
+
+        <!-- Choix du lieu d'un widget (à l'ajout, puis appui long › Configurer) -->
+        <activity
+            android:name=".widget.WidgetConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity="app.nuage.widgetconfig">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- Résumé du matin -->
+        <receiver
+            android:name=".work.MorningReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".work.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
         </receiver>
 
         <receiver

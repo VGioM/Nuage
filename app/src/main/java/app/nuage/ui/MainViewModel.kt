@@ -73,10 +73,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun updateWidget() {
-        val place = Background.primaryPlace(app) ?: return
-        val f = repo.states.value[place.id]?.forecast ?: return
-        NuageWidget.updateAll(app, place, f)
-        Background.notifyAlerts(app, place, f)
+        NuageWidget.updateAll(app)
+        Background.primaryPlace(app)?.let { Background.notifyAlerts(app, it) }
+    }
+
+    private val _openPlace = MutableStateFlow<String?>(null)
+    /** Lieu à afficher (ouvert depuis un widget ou une notification), consommé par l'écran. */
+    val openPlace: StateFlow<String?> = _openPlace.asStateFlow()
+    fun requestPlace(id: String?) { _openPlace.value = id }
+    fun consumeOpenPlace() { _openPlace.value = null }
+
+    /** Unités d'affichage : réenregistrées, puis widgets redessinés. */
+    fun setUnits(u: app.nuage.data.Units.Settings) {
+        store.setUnits(u)
+        NuageWidget.updateAll(app)
     }
 
     fun onLocationPermissionResult() = refreshAll(force = true)
@@ -110,7 +120,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repo.refresh(p) }
     }
 
-    fun removePlace(id: String) = store.removePlace(id)
+    fun removePlace(id: String) {
+        store.removePlace(id)
+        // Un widget qui affichait cette ville repasse aussitôt en automatique
+        NuageWidget.updateAll(app)
+    }
     fun movePlace(id: String, delta: Int) = store.movePlace(id, delta)
 
     fun checkUpdate() { viewModelScope.launch { updater.check() } }

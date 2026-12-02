@@ -17,6 +17,7 @@ import app.nuage.R
 import app.nuage.data.Alerts
 import app.nuage.data.Forecast
 import app.nuage.data.Place
+import app.nuage.data.Units
 import app.nuage.data.WeatherCodes
 import app.nuage.ui.SkyMood
 import app.nuage.ui.moodOf
@@ -35,20 +36,18 @@ class NuageWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         // Affichage immédiat depuis le cache, puis mise à jour en arrière-plan
-        refreshFromCache(context)
+        updateAll(context)
         Background.refreshNow(context)
     }
 
     /** Taille changée (Android 8 à 11 : on choisit nous-mêmes la disposition). */
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
-        refreshFromCache(context)
+        updateAll(context)
     }
 
-    private fun refreshFromCache(context: Context) {
-        val app = context.applicationContext as NuageApp
-        val place = Background.primaryPlace(app) ?: return
-        val forecast = app.repo.loadCached(place) ?: return
-        updateAll(context, place, forecast)
+    override fun onDeleted(context: Context, ids: IntArray) {
+        val store = (context.applicationContext as NuageApp).store
+        ids.forEach { store.setWidgetPlace(it, null) }
     }
 
     companion object {
@@ -77,22 +76,47 @@ class NuageWidget : AppWidgetProvider() {
                 .minByOrNull { (s, _) -> (w - s.width) * (w - s.width) + (h - s.height) * (h - s.height) }?.second
                 ?: SPECS.first().second
 
-        fun updateAll(context: Context, place: Place, f: Forecast) {
-            val manager = AppWidgetManager.getInstance(context)
-            val ids = manager.getAppWidgetIds(ComponentName(context, NuageWidget::class.java))
-            if (ids.isEmpty()) return
-            ids.forEach { id ->
-                val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    // Android 12+ : le lanceur choisit la variante selon la place réelle, y compris en paysage
-                    RemoteViews(SPECS.associate { (size, spec) -> size to build(context, spec, place, f) })
-                } else {
-                    val o = manager.getAppWidgetOptions(id)
-                    val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250).toFloat()
-                    val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110).toFloat()
-                    build(context, pick(w, h), place, f)
-                }
-                runCatching { manager.updateAppWidget(id, views) }
+        private fun ids(context: Context): IntArray =
+            AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, NuageWidget::class.java))
+
+        /**
+         * Lieu d'un widget : la ville choisie pour lui, sinon « automatique » (Ma position si elle est utilisée,
+         * sinon la première ville). Une ville retirée entre-temps repasse en automatique.
+         */
+        fun placeFor(context: Context, widgetId: Int): Place? {
+            val app = context.applicationContext as NuageApp
+            val chosen = app.store.widgetPlace(widgetId)
+            val place = when (chosen) {
+                null -> null
+                // « Ma position » désactivée depuis : le widget repasse en automatique
+                Place.CURRENT_ID -> if (app.store.useLocation.value) app.store.current.value else null
+                else -> app.store.places.value.firstOrNull { it.id == chosen }
             }
+            return place ?: Background.primaryPlace(app)
+        }
+
+        /** Lieux affichés par l'ensemble des widgets (à tenir à jour en arrière-plan). */
+        fun places(context: Context): List<Place> = ids(context).toList().mapNotNull { placeFor(context, it) }.distinctBy { it.id }
+
+        fun updateAll(context: Context) {
+            val app = context.applicationContext as NuageApp
+            val manager = AppWidgetManager.getInstance(context)
+            ids(context).forEach { id -> runCatching { update(context, manager, app, id) } }
+        }
+
+        private fun update(context: Context, manager: AppWidgetManager, app: NuageApp, id: Int) {
+            val place = placeFor(context, id) ?: return
+            val f = app.repo.states.value[place.id]?.forecast ?: app.repo.loadCached(place) ?: return
+            val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // Android 12+ : le lanceur choisit la variante selon la place réelle, y compris en paysage
+                RemoteViews(SPECS.associate { (size, spec) -> size to build(context, spec, place, f, id) })
+            } else {
+                val o = manager.getAppWidgetOptions(id)
+                val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250).toFloat()
+                val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110).toFloat()
+                build(context, pick(w, h), place, f, id)
+            }
+            manager.updateAppWidget(id, views)
         }
 
         private val HOUR_IDS = listOf(
@@ -114,17 +138,17 @@ class NuageWidget : AppWidgetProvider() {
             intArrayOf(R.id.widget_d7, R.id.widget_d7_name, R.id.widget_d7_prob, R.id.widget_d7_emoji, R.id.widget_d7_min, R.id.widget_d7_max),
         )
 
-        private fun build(context: Context, spec: Spec, place: Place, f: Forecast): RemoteViews {
+        private fun build(context: Context, spec: Spec, place: Place, f: Forecast, widgetId: Int): RemoteViews {
             val v = RemoteViews(context.packageName, spec.layout)
             val c = f.current
             val today = f.daily.firstOrNull { it.date == c.time.toLocalDate() }
             val rain = Alerts.rainSoon(f)?.let { (t, _) -> "🌧 " + context.getString(R.string.widget_rain_at, t.format(HM)).replaceFirstChar { it.uppercase() } }
-            val minMax = today?.let { "${it.max.roundToInt()}° / ${it.min.roundToInt()}°" }
+            val minMax = today?.let { "${Units.temp(it.max)} / ${Units.temp(it.min)}" }
             val label = WeatherCodes.label(c.code)
             v.setInt(R.id.widget_root, "setBackgroundResource", background(moodOf(f)))
             v.setTextViewText(R.id.widget_emoji, WeatherCodes.emoji(c.code, c.isDay))
             v.setTextViewText(R.id.widget_place, (if (place.isCurrent) "📍 " else "") + place.name)
-            v.setTextViewText(R.id.widget_temp, "${c.temperature.roundToInt()}°")
+            v.setTextViewText(R.id.widget_temp, Units.temp(c.temperature))
             // Ligne de détail : la pluie qui arrive passe avant tout le reste
             when (spec.layout) {
                 R.layout.widget_tall -> v.setTextViewText(R.id.widget_detail, rain ?: minMax ?: label)
@@ -132,7 +156,7 @@ class NuageWidget : AppWidgetProvider() {
                     v.setTextViewText(R.id.widget_detail, rain ?: listOfNotNull(minMax, label).joinToString(" · "))
                 R.layout.widget_full -> {
                     v.setTextViewText(R.id.widget_detail, rain ?: label)
-                    v.setTextViewText(R.id.widget_minmax, today?.let { "Max. ${it.max.roundToInt()}°  Min. ${it.min.roundToInt()}°" } ?: "")
+                    v.setTextViewText(R.id.widget_minmax, today?.let { "Max. ${Units.temp(it.max)}  Min. ${Units.temp(it.min)}" } ?: "")
                 }
             }
             // Prochaines heures
@@ -145,7 +169,7 @@ class NuageWidget : AppWidgetProvider() {
                     if (h != null) {
                         v.setTextViewText(time, "${h.time.hour} h")
                         v.setTextViewText(emoji, WeatherCodes.emoji(h.code, h.isDay))
-                        v.setTextViewText(temp, "${h.temperature.roundToInt()}°")
+                        v.setTextViewText(temp, Units.temp(h.temperature))
                     }
                 }
             }
@@ -165,12 +189,14 @@ class NuageWidget : AppWidgetProvider() {
                         v.setViewVisibility(prob, if (p == null) View.GONE else View.VISIBLE)
                         v.setTextViewText(prob, p?.let { "$it %" } ?: "")
                         v.setTextViewText(emoji, WeatherCodes.emoji(d.code))
-                        v.setTextViewText(min, "${d.min.roundToInt()}°")
-                        v.setTextViewText(max, "${d.max.roundToInt()}°")
+                        v.setTextViewText(min, Units.temp(d.min))
+                        v.setTextViewText(max, Units.temp(d.max))
                     }
                 }
             }
-            val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java),
+            // Toucher le widget ouvre l'appli sur son lieu (une demande par widget, sinon Android les confond)
+            val open = PendingIntent.getActivity(context, 1000 + widgetId,
+                Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_PLACE, place.id),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             v.setOnClickPendingIntent(R.id.widget_root, open)
             return v

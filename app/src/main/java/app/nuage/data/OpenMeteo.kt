@@ -30,7 +30,7 @@ object OpenMeteo {
             .addQueryParameter("current", "temperature_2m,apparent_temperature,relative_humidity_2m,is_day,precipitation," +
                 "weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,visibility")
             .addQueryParameter("hourly", "temperature_2m,precipitation_probability,precipitation,weather_code," +
-                "wind_speed_10m,wind_gusts_10m,is_day,snowfall")
+                "wind_speed_10m,wind_gusts_10m,is_day,snowfall,apparent_temperature,relative_humidity_2m,uv_index")
             .addQueryParameter("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum," +
                 "precipitation_probability_max,snowfall_sum,sunrise,sunset,uv_index_max,wind_speed_10m_max,wind_gusts_10m_max")
             .addQueryParameter("minutely_15", "precipitation")
@@ -72,6 +72,9 @@ object OpenMeteo {
                 windGusts = h.num("wind_gusts_10m", i),
                 isDay = h.num("is_day", i, 1.0) == 1.0,
                 snowfall = h.num("snowfall", i),
+                feelsLike = h.num("apparent_temperature", i, h.num("temperature_2m", i)),
+                humidity = h.num("relative_humidity_2m", i).toInt(),
+                uvIndex = h.num("uv_index", i),
             )
         }
         val d = o.getJSONObject("daily")

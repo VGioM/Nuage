@@ -14,6 +14,7 @@ import androidx.core.os.CancellationSignal
 import app.nuage.net.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -113,6 +114,16 @@ object Locator {
 
     // ---------------------------------------------------------------- Nom du lieu
 
+    private val nominatimLock = kotlinx.coroutines.sync.Mutex()
+    private var lastNominatim = 0L
+
+    /** Requête OpenStreetMap (Nominatim) : jamais plus d'une par seconde, comme le demande le service. */
+    suspend fun nominatim(url: String): String = nominatimLock.withLock {
+        val wait = lastNominatim + 1100 - System.currentTimeMillis()
+        if (wait > 0) kotlinx.coroutines.delay(wait)
+        try { Http.get(url) } finally { lastNominatim = System.currentTimeMillis() }
+    }
+
     /** Cache par position arrondie (~1 km) : on n'interroge OpenStreetMap qu'en changeant vraiment d'endroit. */
     private val names = ConcurrentHashMap<String, Pair<String, String>>()
 
@@ -128,7 +139,7 @@ object Locator {
             .addQueryParameter("accept-language", java.util.Locale.getDefault().language.ifBlank { "fr" })
             .build()
         val result = runCatching {
-            val o = JSONObject(Http.get(url.toString()))
+            val o = JSONObject(nominatim(url.toString()))
             val a = o.optJSONObject("address") ?: JSONObject()
             val city = listOf("city", "town", "village", "municipality", "hamlet").map { a.optString(it) }.firstOrNull { it.isNotBlank() }
             val name = listOf(a.optString("suburb").takeIf { it.isNotBlank() && city != null && it.contains(city) }, city, o.optString("name"))

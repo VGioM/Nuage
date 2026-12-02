@@ -37,23 +37,23 @@ object Alerts {
         next.firstOrNull { it.precipitation >= 7.0 }?.let { h ->
             val total = next.filter { !it.time.isBefore(h.time) && it.time.isBefore(h.time.plusHours(6)) }.sumOf { it.precipitation }
             out += WeatherAlert("rain-${h.time.toLocalDate()}", "🌧️", "Fortes pluies",
-                "À partir de ${at(h.time)} : environ ${total.toInt()} mm en 6 h.", h.time)
+                "À partir de ${at(h.time)} : environ ${Units.precipRound(total)} en 6 h.", h.time)
         }
         next.filter { it.windGusts >= 70 }.maxByOrNull { it.windGusts }?.let {
-            out += WeatherAlert("wind-${it.time.toLocalDate()}", "💨", "Vent violent", "Rafales jusqu'à ${it.windGusts.toInt()} km/h vers ${at(it.time)}.", it.time)
+            out += WeatherAlert("wind-${it.time.toLocalDate()}", "💨", "Vent violent", "Rafales jusqu'à ${Units.wind(it.windGusts)} vers ${at(it.time)}.", it.time)
         }
         next.firstOrNull { it.snowfall >= 1.0 }?.let { h ->
             val total = next.filter { !it.time.isBefore(h.time) }.sumOf { it.snowfall }
-            out += WeatherAlert("snow-${h.time.toLocalDate()}", "🌨️", "Neige", "À partir de ${at(h.time)} : environ ${"%.0f".format(total)} cm.", h.time)
+            out += WeatherAlert("snow-${h.time.toLocalDate()}", "🌨️", "Neige", "À partir de ${at(h.time)} : environ ${Units.snow(total)}.", h.time)
         }
         next.firstOrNull { WeatherCodes.kind(it.code) == WeatherCodes.Kind.FREEZING }?.let {
             out += WeatherAlert("ice-${it.time.toLocalDate()}", "🧊", "Verglas possible", "Pluie ou bruine verglaçante vers ${at(it.time)}.", it.time)
         }
         next.minByOrNull { it.temperature }?.takeIf { it.temperature <= -5 }?.let {
-            out += WeatherAlert("frost-${it.time.toLocalDate()}", "🥶", "Grand froid", "Jusqu'à ${it.temperature.toInt()} °C vers ${at(it.time)}.", it.time)
+            out += WeatherAlert("frost-${it.time.toLocalDate()}", "🥶", "Grand froid", "Jusqu'à ${Units.tempFull(it.temperature)} vers ${at(it.time)}.", it.time)
         }
         next.maxByOrNull { it.temperature }?.takeIf { it.temperature >= 35 }?.let {
-            out += WeatherAlert("heat-${it.time.toLocalDate()}", "🥵", "Forte chaleur", "Jusqu'à ${it.temperature.toInt()} °C vers ${at(it.time)}.", it.time)
+            out += WeatherAlert("heat-${it.time.toLocalDate()}", "🥵", "Forte chaleur", "Jusqu'à ${Units.tempFull(it.temperature)} vers ${at(it.time)}.", it.time)
         }
         f.daily.firstOrNull { it.date == now.toLocalDate() }?.takeIf { it.uvMax >= 8 }?.let {
             out += WeatherAlert("uv-${it.date}", "🕶️", "UV très forts", "Indice UV ${it.uvMax.toInt()} aujourd'hui : protège-toi entre 12 h et 16 h.", now)

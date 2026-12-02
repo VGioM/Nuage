@@ -14,6 +14,10 @@ data class PlaceWeather(
     val forecast: Forecast? = null,
     val loading: Boolean = false,
     val error: String? = null,
+    /** Qualité de l'air et pollens (null tant qu'inconnus). */
+    val air: AirQuality? = null,
+    /** Vigilances officielles de la zone (null = inconnues ou pays non couvert). */
+    val vigilances: List<Vigilance>? = null,
 )
 
 /**
@@ -39,7 +43,8 @@ class WeatherRepo(private val context: Context, private val store: Store) {
         _states.value[place.id]?.forecast?.let { return it }
         val (raw, at) = store.cached(place.id) ?: return null
         val f = OpenMeteo.parse(raw, at) ?: return null
-        set(place.id) { it.copy(forecast = f) }
+        val air = store.cached("air_" + place.id)?.let { AirQualityApi.parse(it.first) }
+        set(place.id) { it.copy(forecast = f, air = it.air ?: air) }
         return f
     }
 
@@ -49,20 +54,57 @@ class WeatherRepo(private val context: Context, private val store: Store) {
         // Déjà en cours pour ce lieu : on attend le résultat plutôt que de refaire la requête
         return lock.withLock {
             val known = loadCached(place)
-            if (!force && known != null && System.currentTimeMillis() - known.fetchedAt < FRESH_MS) return@withLock known
+            if (!force && known != null && System.currentTimeMillis() - known.fetchedAt < FRESH_MS) {
+                refreshExtras(place, force = false)
+                return@withLock known
+            }
             set(place.id) { it.copy(loading = true, error = null) }
-            try {
+            val result = try {
                 val raw = OpenMeteo.fetchRaw(place.lat, place.lon)
                 val now = System.currentTimeMillis()
                 val f = OpenMeteo.parse(raw, now) ?: error("Réponse illisible")
                 store.cache(place.id, raw)
-                set(place.id) { PlaceWeather(forecast = f) }
+                set(place.id) { it.copy(forecast = f, loading = false, error = null) }
                 f
             } catch (t: Throwable) {
-                if (t is kotlinx.coroutines.CancellationException) throw t
+                if (t is kotlinx.coroutines.CancellationException) {
+                    // Interrompu (écran quitté, délai dépassé) : pas de roue qui tourne indéfiniment
+                    set(place.id) { it.copy(loading = false) }
+                    throw t
+                }
                 set(place.id) { it.copy(loading = false, error = describe(t)) }
                 known
             }
+            refreshExtras(place, force)
+            result
+        }
+    }
+
+    private val extrasAt = ConcurrentHashMap<String, Long>()
+
+    /**
+     * Qualité de l'air, pollens et vigilances : en complément, sans jamais bloquer ni faire échouer
+     * les prévisions. Au plus une fois par quart d'heure et par lieu (sauf demande).
+     */
+    private suspend fun refreshExtras(place: Place, force: Boolean) {
+        val key = "${place.id}@${"%.2f,%.2f".format(java.util.Locale.ROOT, place.lat, place.lon)}"
+        val last = extrasAt[key]
+        if (!force && last != null && System.currentTimeMillis() - last < FRESH_MS) return
+        extrasAt[key] = System.currentTimeMillis()
+        runCatching {
+            val raw = AirQualityApi.fetchRaw(place.lat, place.lon)
+            AirQualityApi.parse(raw)?.let { air ->
+                store.cache("air_" + place.id, raw)
+                set(place.id) { it.copy(air = air) }
+            }
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+        runCatching {
+            val region = Vigilances.region(store, place.lat, place.lon)
+            val list = if (region != null && Vigilances.supported(region.country)) Vigilances.forRegion(region, context.cacheDir, force) else null
+            set(place.id) { it.copy(vigilances = list) }
+        }.onFailure {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            extrasAt.remove(key) // on réessaiera à la prochaine mise à jour
         }
     }
 

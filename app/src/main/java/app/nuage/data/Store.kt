@@ -29,6 +29,7 @@ class Store(context: Context) {
     fun removePlace(id: String) {
         savePlaces(_places.value.filterNot { it.id == id })
         File(cacheDir, safe(id) + ".json").delete()
+        File(cacheDir, safe("air_$id") + ".json").delete()
     }
 
     fun movePlace(id: String, delta: Int) {
@@ -95,6 +96,69 @@ class Store(context: Context) {
     val autoCheckUpdates: StateFlow<Boolean> = _autoUpdate.asStateFlow()
     fun setAutoCheckUpdates(on: Boolean) { sp.edit { putBoolean(KEY_AUTO_UPDATE, on) }; _autoUpdate.value = on }
 
+    private val _vigilanceAlerts = MutableStateFlow(sp.getBoolean(KEY_VIGILANCE, true))
+    /** Notification des vigilances officielles orange et rouges. */
+    val vigilanceAlerts: StateFlow<Boolean> = _vigilanceAlerts.asStateFlow()
+    fun setVigilanceAlerts(on: Boolean) { sp.edit { putBoolean(KEY_VIGILANCE, on) }; _vigilanceAlerts.value = on }
+
+    private val _morning = MutableStateFlow(sp.getBoolean(KEY_MORNING, false))
+    /** Résumé de la journée chaque matin. */
+    val morning: StateFlow<Boolean> = _morning.asStateFlow()
+    fun setMorning(on: Boolean) { sp.edit { putBoolean(KEY_MORNING, on) }; _morning.value = on }
+
+    private val _morningTime = MutableStateFlow(sp.getInt(KEY_MORNING_TIME, 7 * 60).coerceIn(0, 24 * 60 - 1))
+    /** Heure du résumé du matin, en minutes depuis minuit. */
+    val morningTime: StateFlow<Int> = _morningTime.asStateFlow()
+    fun setMorningTime(minutes: Int) { sp.edit { putInt(KEY_MORNING_TIME, minutes) }; _morningTime.value = minutes }
+
+    // ---------------------------------------------------------------- Unités
+
+    private fun loadUnits() {
+        fun <T : Enum<T>> read(key: String, values: Array<T>, def: T) = values.firstOrNull { it.name == sp.getString(key, null) } ?: def
+        Units.settings = Units.Settings(
+            temp = read(KEY_U_TEMP, Units.Temp.entries.toTypedArray(), Units.Temp.C),
+            wind = read(KEY_U_WIND, Units.Wind.entries.toTypedArray(), Units.Wind.KMH),
+            precip = read(KEY_U_PRECIP, Units.Precip.entries.toTypedArray(), Units.Precip.MM),
+            pressure = read(KEY_U_PRESSURE, Units.Pressure.entries.toTypedArray(), Units.Pressure.HPA),
+            distance = read(KEY_U_DISTANCE, Units.Distance.entries.toTypedArray(), Units.Distance.KM),
+        )
+    }
+
+    fun setUnits(u: Units.Settings) {
+        sp.edit {
+            putString(KEY_U_TEMP, u.temp.name); putString(KEY_U_WIND, u.wind.name); putString(KEY_U_PRECIP, u.precip.name)
+            putString(KEY_U_PRESSURE, u.pressure.name); putString(KEY_U_DISTANCE, u.distance.name)
+        }
+        Units.settings = u
+    }
+
+    // ---------------------------------------------------------------- Widgets
+
+    /** Lieu choisi pour un widget : id d'une ville, [Place.CURRENT_ID], ou null = automatique. */
+    fun widgetPlace(widgetId: Int): String? = sp.getString("$KEY_WIDGET$widgetId", null)
+    fun setWidgetPlace(widgetId: Int, placeId: String?) = sp.edit {
+        if (placeId == null) remove("$KEY_WIDGET$widgetId") else putString("$KEY_WIDGET$widgetId", placeId)
+    }
+
+    // ---------------------------------------------------------------- Zones (vigilances)
+
+    fun region(key: String): Vigilances.Region? = sp.getString(KEY_REGION + key, null)?.let { s ->
+        runCatching {
+            val o = JSONObject(s)
+            val a = o.getJSONArray("names")
+            Vigilances.Region(o.getString("country"), (0 until a.length()).map { a.getString(it) })
+        }.getOrNull()
+    }
+
+    fun setRegion(key: String, r: Vigilances.Region) {
+        // En voyage, une zone par ~5 km : on borne le cache (il se reconstitue tout seul)
+        val old = sp.all.keys.filter { it.startsWith(KEY_REGION) }
+        sp.edit {
+            if (old.size >= 300) old.forEach { remove(it) }
+            putString(KEY_REGION + key, JSONObject().put("country", r.country).put("names", JSONArray(r.names)).toString())
+        }
+    }
+
     /** Alertes déjà notifiées (pour ne pas répéter la même). */
     fun notifiedAlerts(): Set<String> = sp.getStringSet(KEY_NOTIFIED, emptySet()).orEmpty()
     fun setNotifiedAlerts(keys: Set<String>) = sp.edit { putStringSet(KEY_NOTIFIED, keys) }
@@ -102,6 +166,8 @@ class Store(context: Context) {
     var askedPermissions: Boolean
         get() = sp.getBoolean(KEY_ASKED, false)
         set(v) = sp.edit { putBoolean(KEY_ASKED, v) }
+
+    init { loadUnits() }
 
     // ---------------------------------------------------------------- Cache des prévisions
 
@@ -137,5 +203,15 @@ class Store(context: Context) {
         const val KEY_AUTO_UPDATE = "auto_update"
         const val KEY_NOTIFIED = "notified_alerts"
         const val KEY_ASKED = "asked_permissions"
+        const val KEY_VIGILANCE = "vigilance_alerts"
+        const val KEY_MORNING = "morning"
+        const val KEY_MORNING_TIME = "morning_time"
+        const val KEY_U_TEMP = "unit_temp"
+        const val KEY_U_WIND = "unit_wind"
+        const val KEY_U_PRECIP = "unit_precip"
+        const val KEY_U_PRESSURE = "unit_pressure"
+        const val KEY_U_DISTANCE = "unit_distance"
+        const val KEY_WIDGET = "widget_place_"
+        const val KEY_REGION = "region_"
     }
 }
