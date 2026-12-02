@@ -23,6 +23,7 @@ android {
 
     defaultConfig {
         applicationId = "app.nuage"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26
         targetSdk = 36
         versionCode = nuageVersionCode
@@ -72,6 +73,9 @@ android {
 }
 
 dependencies {
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("junit:junit:4.13.2")
     coreLibraryDesugaring(libs.android.desugar)
 
     implementation(platform(libs.compose.bom))

@@ -11,4 +11,6 @@
     <string name="rain_soon_text">La pluie arrive vers %1$s.</string>
     <string name="update_install_canceled">Installation annulée. La mise à jour est déjà téléchargée : appuie sur « Installer » pour la reprendre.</string>
     <string name="update_install_stuck">la fenêtre d\'installation d\'Android ne s\'est pas ouverte. Réessaie, ou installe l\'APK depuis la page GitHub du projet.</string>
+    <string name="wallpaper_name">Nuage</string>
+    <string name="wallpaper_description">Le temps qu\'il fait là où tu es, la Terre en ce moment ou la Lune dans sa phase du jour.</string>
 </resources>

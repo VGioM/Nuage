@@ -82,33 +82,57 @@ fun SkyBackground(mood: SkyMood, modifier: Modifier = Modifier, animated: Boolea
     // Positions des particules tirées une seule fois
     val seeds = remember { List(90) { Triple(Random.nextFloat(), Random.nextFloat(), Random.nextFloat()) } }
     Box(modifier.fillMaxSize().background(Brush.verticalGradient(colors))) {
-        Canvas(Modifier.fillMaxSize()) {
-            val k = mood.kind
-            if (mood.phase == SkyMood.Phase.NIGHT && k in setOf(WeatherCodes.Kind.CLEAR, WeatherCodes.Kind.PARTLY)) stars(seeds, t)
-            if (k == WeatherCodes.Kind.CLEAR && mood.phase != SkyMood.Phase.NIGHT) sunGlow(t)
-            val cloudAlpha = when (k) {
-                WeatherCodes.Kind.CLEAR -> 0f
-                WeatherCodes.Kind.PARTLY -> 0.20f
-                WeatherCodes.Kind.FOG -> 0.30f
-                else -> 0.16f
-            }
-            if (cloudAlpha > 0f) clouds(t, cloudAlpha, if (mood.phase == SkyMood.Phase.NIGHT) Color(0xFFB8C4D8) else Color.White)
-            when (k) {
-                WeatherCodes.Kind.FOG -> mist(t)
-                WeatherCodes.Kind.DRIZZLE -> rain(seeds, t, 0.45f, 40)
-                WeatherCodes.Kind.RAIN, WeatherCodes.Kind.SHOWERS, WeatherCodes.Kind.FREEZING -> rain(seeds, t, 0.6f, 80)
-                WeatherCodes.Kind.STORM -> { rain(seeds, t, 0.6f, 80); lightning(t) }
-                WeatherCodes.Kind.SNOW -> snow(seeds, t)
-                else -> Unit
-            }
-        }
+        Canvas(Modifier.fillMaxSize()) { skyLayers(mood, seeds, t) }
     }
 }
 
-private fun DrawScope.stars(seeds: List<Triple<Float, Float, Float>>, t: Float) {
+/**
+ * Couches du ciel (étoiles, soleil, nuages, pluie…) par-dessus le dégradé. Partagées avec le
+ * fond d'écran. [sun] : position du soleil (sinon un halo fixe en haut à droite) ;
+ * [rainCount] : nombre de gouttes (selon l'intensité de la pluie).
+ */
+internal fun DrawScope.skyLayers(
+    mood: SkyMood, seeds: List<Triple<Float, Float, Float>>, t: Float,
+    sun: Offset? = null, rainCount: Int? = null, starsFrac: Float = 0.6f,
+) {
+    val k = mood.kind
+    if (mood.phase == SkyMood.Phase.NIGHT && k in setOf(WeatherCodes.Kind.CLEAR, WeatherCodes.Kind.PARTLY)) stars(seeds, t, starsFrac)
+    if (k in setOf(WeatherCodes.Kind.CLEAR, WeatherCodes.Kind.PARTLY) && mood.phase != SkyMood.Phase.NIGHT) {
+        if (sun != null) sunDisk(sun, t, golden = mood.phase == SkyMood.Phase.GOLDEN, veiled = k == WeatherCodes.Kind.PARTLY)
+        else if (k == WeatherCodes.Kind.CLEAR) sunGlow(t)
+    }
+    val cloudAlpha = when (k) {
+        WeatherCodes.Kind.CLEAR -> 0f
+        WeatherCodes.Kind.PARTLY -> 0.20f
+        WeatherCodes.Kind.FOG -> 0.30f
+        else -> 0.16f
+    }
+    if (cloudAlpha > 0f) clouds(t, cloudAlpha, if (mood.phase == SkyMood.Phase.NIGHT) Color(0xFFB8C4D8) else Color.White)
+    when (k) {
+        WeatherCodes.Kind.FOG -> mist(t)
+        WeatherCodes.Kind.DRIZZLE -> rain(seeds, t, 0.45f, rainCount ?: 40)
+        WeatherCodes.Kind.RAIN, WeatherCodes.Kind.SHOWERS, WeatherCodes.Kind.FREEZING -> rain(seeds, t, 0.6f, rainCount ?: 80)
+        WeatherCodes.Kind.STORM -> { rain(seeds, t, 0.6f, rainCount ?: 80); lightning(t) }
+        WeatherCodes.Kind.SNOW -> snow(seeds, t)
+        else -> Unit
+    }
+}
+
+/** Soleil à sa place dans le ciel : halo large, puis disque doux (voilé s'il y a des nuages). */
+private fun DrawScope.sunDisk(c: Offset, t: Float, golden: Boolean, veiled: Boolean) {
+    val pulse = 1f + 0.03f * sin(t * 2 * PI.toFloat() * 6)
+    val glow = if (golden) Color(0xFFFFC27A) else Color(0xFFFFF3C4)
+    val r = size.width * 0.6f * pulse
+    drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = if (veiled) 0.30f else 0.45f), glow.copy(alpha = 0f)), center = c, radius = r), radius = r, center = c)
+    val d = size.width * 0.075f
+    drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = if (veiled) 0.7f else 0.95f), glow.copy(alpha = if (veiled) 0.4f else 0.8f), glow.copy(alpha = 0f)),
+        center = c, radius = d * 1.6f), radius = d * 1.6f, center = c)
+}
+
+private fun DrawScope.stars(seeds: List<Triple<Float, Float, Float>>, t: Float, frac: Float) {
     seeds.take(70).forEachIndexed { i, (x, y, s) ->
         val twinkle = 0.35f + 0.65f * (0.5f + 0.5f * sin((t * 40 + i) * 2 * PI.toFloat() * (0.3f + s)))
-        drawCircle(Color.White.copy(alpha = 0.55f * twinkle), radius = 1.2f + s * 1.8f, center = Offset(x * size.width, y * size.height * 0.6f))
+        drawCircle(Color.White.copy(alpha = 0.55f * twinkle), radius = 1.2f + s * 1.8f, center = Offset(x * size.width, y * size.height * frac))
     }
 }
 

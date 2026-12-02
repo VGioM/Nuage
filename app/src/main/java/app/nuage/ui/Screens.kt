@@ -65,7 +65,7 @@ private fun TopBar(title: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Section(title: String, footer: String? = null, content: @Composable () -> Unit) {
+internal fun Section(title: String, footer: String? = null, content: @Composable () -> Unit) {
     val c = Nuage.colors
     Column(Modifier.padding(top = 20.dp)) {
         Text(title.uppercase(), color = c.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(start = 32.dp, bottom = 6.dp))
@@ -88,7 +88,7 @@ private fun SwitchRow(title: String, subtitle: String?, checked: Boolean, enable
 
 /** Rangée de choix exclusifs (pastilles), avec un titre au-dessus. */
 @Composable
-private fun <T> ChoiceRow(title: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+internal fun <T> ChoiceRow(title: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     val c = Nuage.colors
     Text(title, color = c.text, fontSize = 16.sp, modifier = Modifier.padding(start = 16.dp, top = 12.dp))
     Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
@@ -307,6 +307,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 "« Ma position » (ou ta première ville) ; pour en changer, appui long sur le widget › Configurer. Tu peux en mettre plusieurs, " +
                 "un par ville, et leur donner la taille que tu veux.") {}
         }
+        item { WallpaperSection(vm.store) }
         item {
             Section("Mises à jour de Nuage", when (val u = update) {
                 Updater.State.UpToDate -> "Nuage est à jour."

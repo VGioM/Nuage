@@ -140,6 +140,21 @@ class Store(context: Context) {
         if (placeId == null) remove("$KEY_WIDGET$widgetId") else putString("$KEY_WIDGET$widgetId", placeId)
     }
 
+    // ---------------------------------------------------------------- Fond d'écran
+
+    /** Ce que montre le fond d'écran animé de Nuage. */
+    enum class WallpaperMode { WEATHER, EARTH, MOON }
+
+    private val _wallpaperMode = MutableStateFlow(
+        runCatching { WallpaperMode.valueOf(sp.getString(KEY_WALLPAPER, null) ?: "") }.getOrDefault(WallpaperMode.WEATHER))
+    val wallpaperMode: StateFlow<WallpaperMode> = _wallpaperMode.asStateFlow()
+    fun setWallpaperMode(m: WallpaperMode) { sp.edit { putString(KEY_WALLPAPER, m.name) }; _wallpaperMode.value = m }
+
+    /** Ciel météo animé (sinon une image fixe, redessinée chaque minute : presque rien en batterie). */
+    private val _wallpaperAnimated = MutableStateFlow(sp.getBoolean(KEY_WALLPAPER_ANIM, true))
+    val wallpaperAnimated: StateFlow<Boolean> = _wallpaperAnimated.asStateFlow()
+    fun setWallpaperAnimated(on: Boolean) { sp.edit { putBoolean(KEY_WALLPAPER_ANIM, on) }; _wallpaperAnimated.value = on }
+
     // ---------------------------------------------------------------- Zones (vigilances)
 
     fun region(key: String): Vigilances.Region? = sp.getString(KEY_REGION + key, null)?.let { s ->
@@ -213,5 +228,7 @@ class Store(context: Context) {
         const val KEY_U_DISTANCE = "unit_distance"
         const val KEY_WIDGET = "widget_place_"
         const val KEY_REGION = "region_"
+        const val KEY_WALLPAPER = "wallpaper_mode"
+        const val KEY_WALLPAPER_ANIM = "wallpaper_animated"
     }
 }

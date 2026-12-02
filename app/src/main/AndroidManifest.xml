@@ -82,5 +82,26 @@
         <receiver
             android:name=".work.MovedReceiver"
             android:exported="false" />
+
+        <!-- Fond d'écran animé : météo, Terre ou Lune -->
+        <service
+            android:name=".wallpaper.NuageWallpaperService"
+            android:exported="true"
+            android:label="@string/wallpaper_name"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/wallpaper" />
+        </service>
+
+        <!-- Réglages du fond d'écran (bouton « Paramètres » du sélecteur de fonds d'écran) -->
+        <activity
+            android:name=".wallpaper.WallpaperSettingsActivity"
+            android:exported="true"
+            android:label="@string/wallpaper_name"
+            android:theme="@style/Theme.Nuage" />
     </application>
 </manifest>
