@@ -15,6 +15,8 @@ import app.nuage.wallpaper.SpaceScene
 import app.nuage.wallpaper.WeatherNow
 import app.nuage.wallpaper.WeatherScene
 import app.nuage.wallpaper.weatherNow
+import app.nuage.widget.NuageWidget
+import app.nuage.ui.drawMoonPhase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -139,5 +141,43 @@ class WallpaperTest {
         assertTrue("jour $day / nuit $night", day > 2 * night)
         save("terre_verrouille", w / 2, h / 2) { space.draw(it, w / 2f, h / 2f, 0f, earth, false, Globe.project(45.4, 4.39, 27.4, 4.39)) }
         save("lune_accueil", w / 2, h / 2) { space.draw(it, w / 2f, h / 2f, 1f, moon, true, null) }
+    }
+
+    @Test fun rendersEveryIcon() {
+        app.nuage.ui.Glyph.entries.forEach { g ->
+            val b = app.nuage.ui.glyphBitmap(g, 192)
+            File(outDir, "glyph_${g.name.lowercase()}.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        listOf(0.06 to 0.03, 0.18 to 0.25, 0.25 to 0.5, 0.37 to 0.8, 0.5 to 1.0, 0.62 to 0.8, 0.75 to 0.5, 0.88 to 0.2).forEachIndexed { i, (p, f) ->
+            save("moon_$i", 128, 128) { c ->
+                androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(androidx.compose.ui.unit.Density(1f),
+                    androidx.compose.ui.unit.LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(c),
+                    androidx.compose.ui.geometry.Size(128f, 128f)) { drawMoonPhaseForTest(p, f) }
+            }
+        }
+        assertEquals(app.nuage.ui.Glyph.entries.size, outDir.listFiles()!!.count { it.name.startsWith("glyph_") })
+    }
+
+    private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMoonPhaseForTest(p: Double, f: Double) { drawMoonPhase(p, f) }
+
+    /** Chaque variante du widget, avec les vraies prévisions de « Ma position », dessinée dans une image. */
+    @Test fun rendersEveryWidget() {
+        val nuage = context.applicationContext as NuageApp
+        val place = nuage.store.current.value ?: return
+        val f = nuage.repo.loadCached(place) ?: return
+        val d = context.resources.displayMetrics.density
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            NuageWidget.allVariants(context, place, f).forEachIndexed { i, (size, rv) ->
+                val w = ((size.width + 60) * d).toInt(); val h = ((size.height + 40) * d).toInt()
+                val parent = android.widget.FrameLayout(context)
+                val view = rv.apply(context, parent)
+                view.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
+                    android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))
+                view.layout(0, 0, w, h)
+                val tv = view.findViewById<android.widget.TextView>(app.nuage.R.id.widget_place)
+                assertNotNull("épingle de « Ma position »", tv?.compoundDrawables?.get(0))
+                save("widget_$i", w, h) { c -> view.draw(c) }
+            }
+        }
     }
 }

@@ -156,12 +156,20 @@ private fun DrawScope.clouds(t: Float, alpha: Float, tint: Color) {
 
 private fun DrawScope.rain(seeds: List<Triple<Float, Float, Float>>, t: Float, alpha: Float, count: Int) {
     val len = size.height * 0.035f
+    // Gouttes regroupées en 3 niveaux de transparence : 3 dessins au lieu d'un par goutte
+    // (même rendu, beaucoup moins de travail par image)
+    val groups = List(3) { ArrayList<Offset>(count * 2 / 3 + 2) }
     seeds.take(count).forEach { (x, y, s) ->
         val speed = 18f + s * 10f
         val yy = ((y + t * speed) % 1f) * (size.height + len) - len
         val xx = x * size.width - (yy / size.height) * 30f
-        drawLine(Color(0xFFCFE3FF).copy(alpha = alpha * (0.5f + s * 0.5f)), Offset(xx, yy), Offset(xx - 4f, yy + len),
-            strokeWidth = 1.6f, cap = StrokeCap.Round)
+        val g = groups[(s * 3).toInt().coerceIn(0, 2)]
+        g += Offset(xx, yy)
+        g += Offset(xx - 4f, yy + len)
+    }
+    groups.forEachIndexed { i, pts ->
+        if (pts.isNotEmpty()) drawPoints(pts, androidx.compose.ui.graphics.PointMode.Lines,
+            Color(0xFFCFE3FF).copy(alpha = alpha * (0.5f + (i + 0.5f) / 3f * 0.5f)), strokeWidth = 1.6f, cap = StrokeCap.Round)
     }
 }
 

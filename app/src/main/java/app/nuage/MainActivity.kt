@@ -166,7 +166,7 @@ class MainActivity : ComponentActivity() {
             Box(Modifier.fillMaxSize()) {
                 SkyBackground(moodOf(null))
                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("☁️", fontSize = 56.sp)
+                    app.nuage.ui.GlyphIcon(app.nuage.ui.Glyph.CLOUD, 72.dp)
                     Text("Ajoute une ville pour voir sa météo.", color = Color.White, fontSize = 16.sp)
                     TextButton(onClick = { screen = Screen.PLACES }) { Text("Ajouter une ville", color = Color.White, fontWeight = FontWeight.SemiBold) }
                 }

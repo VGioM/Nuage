@@ -142,7 +142,7 @@ private fun DayHeader(place: Place, f: Forecast, d: DayWeather) {
         Text(d.date.format(DateTimeFormatter.ofPattern("EEEE d MMMM", locale)).replaceFirstChar { it.uppercase() } +
             " · " + place.name, color = DimText, fontSize = 14.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(WeatherCodes.emoji(d.code), fontSize = 34.sp)
+            GlyphIcon(Glyph.weather(d.code), 44.dp)
             Spacer(Modifier.width(10.dp))
             Column {
                 Text(WeatherCodes.label(d.code), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
@@ -308,7 +308,7 @@ private fun DayFacts(place: Place, f: Forecast, d: DayWeather) {
         "Rafales" to Units.wind(d.gustsMax),
         "Indice UV max." to "${d.uvMax.roundToInt()}",
         "Neige" to (if (d.snowfall > 0) Units.snow(d.snowfall) else "—"),
-        "Lune" to "${moon.emoji} ${moon.name}",
+        "Lune" to moon.name,
         "Éclairée" to "${(moon.fraction * 100).roundToInt()} %",
         "Lever de la lune" to (moonTimes.rise?.format(hm) ?: if (moonTimes.alwaysUp) "visible toute la nuit" else "—"),
         "Coucher de la lune" to (moonTimes.set?.format(hm) ?: "—"),

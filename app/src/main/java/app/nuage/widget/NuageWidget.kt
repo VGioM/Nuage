@@ -71,6 +71,10 @@ class NuageWidget : AppWidgetProvider() {
             for (d in listOf(0, 2, 3, 4, 5, 6, 8)) add(SizeF(250f, h(d)) to Spec(R.layout.widget_full, hours = 6, days = d, roomy = true))
         }.also { check(it.size <= 16) }
 
+        /** Pour les tests : chaque variante (taille minimale en dp et vue), avec ces prévisions. */
+        internal fun allVariants(context: Context, place: Place, f: Forecast): List<Pair<SizeF, RemoteViews>> =
+            SPECS.map { (size, spec) -> size to build(context, spec, place, f, 0) }
+
         private fun pick(w: Float, h: Float): Spec =
             SPECS.filter { (s, _) -> s.width <= w && s.height <= h }
                 .minByOrNull { (s, _) -> (w - s.width) * (w - s.width) + (h - s.height) * (h - s.height) }?.second
@@ -142,12 +146,21 @@ class NuageWidget : AppWidgetProvider() {
             val v = RemoteViews(context.packageName, spec.layout)
             val c = f.current
             val today = f.daily.firstOrNull { it.date == c.time.toLocalDate() }
-            val rain = Alerts.rainSoon(f)?.let { (t, _) -> "🌧 " + context.getString(R.string.widget_rain_at, t.format(HM)).replaceFirstChar { it.uppercase() } }
+            val rain = Alerts.rainSoon(f)?.let { (t, _) -> context.getString(R.string.widget_rain_at, t.format(HM)).replaceFirstChar { it.uppercase() } }
+            // Icônes dessinées (une image par icône et par taille, partagée entre les cases)
+            val density = context.resources.displayMetrics.density
+            val icons = HashMap<Pair<app.nuage.ui.Glyph, Int>, android.graphics.Bitmap>()
+            fun icon(g: app.nuage.ui.Glyph, dp: Int) = icons.getOrPut(g to dp) { app.nuage.ui.glyphBitmap(g, (dp * density).toInt().coerceAtLeast(8)) }
             val minMax = today?.let { "${Units.temp(it.max)} / ${Units.temp(it.min)}" }
             val label = WeatherCodes.label(c.code)
             v.setInt(R.id.widget_root, "setBackgroundResource", background(moodOf(f)))
-            v.setTextViewText(R.id.widget_emoji, WeatherCodes.emoji(c.code, c.isDay))
-            v.setTextViewText(R.id.widget_place, (if (place.isCurrent) "📍 " else "") + place.name)
+            v.setImageViewBitmap(R.id.widget_emoji, icon(app.nuage.ui.Glyph.weather(c.code, c.isDay), 48))
+            v.setTextViewText(R.id.widget_place, place.name)
+            v.setTextViewCompoundDrawables(R.id.widget_place, if (place.isCurrent) R.drawable.ic_widget_pin else 0, 0, 0, 0)
+            // Goutte devant « Pluie vers… » (le petit widget n'a pas de ligne de détail)
+            if (spec.layout != R.layout.widget_small) {
+                v.setTextViewCompoundDrawables(R.id.widget_detail, if (rain != null) R.drawable.ic_widget_drop else 0, 0, 0, 0)
+            }
             v.setTextViewText(R.id.widget_temp, Units.temp(c.temperature))
             // Ligne de détail : la pluie qui arrive passe avant tout le reste
             when (spec.layout) {
@@ -168,7 +181,7 @@ class NuageWidget : AppWidgetProvider() {
                     v.setViewVisibility(box, if (h == null) View.GONE else View.VISIBLE)
                     if (h != null) {
                         v.setTextViewText(time, "${h.time.hour} h")
-                        v.setTextViewText(emoji, WeatherCodes.emoji(h.code, h.isDay))
+                        v.setImageViewBitmap(emoji, icon(app.nuage.ui.Glyph.weather(h.code, h.isDay), 24))
                         v.setTextViewText(temp, Units.temp(h.temperature))
                     }
                 }
@@ -188,7 +201,7 @@ class NuageWidget : AppWidgetProvider() {
                         val p = d.precipProbability.takeIf { spec.roomy && it >= 20 }
                         v.setViewVisibility(prob, if (p == null) View.GONE else View.VISIBLE)
                         v.setTextViewText(prob, p?.let { "$it %" } ?: "")
-                        v.setTextViewText(emoji, WeatherCodes.emoji(d.code))
+                        v.setImageViewBitmap(emoji, icon(app.nuage.ui.Glyph.weather(d.code), 24))
                         v.setTextViewText(min, Units.temp(d.min))
                         v.setTextViewText(max, Units.temp(d.max))
                     }

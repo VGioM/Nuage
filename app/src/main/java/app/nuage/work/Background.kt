@@ -1,5 +1,7 @@
 package app.nuage.work
 
+import app.nuage.ui.Glyph
+import app.nuage.ui.glyphBitmap
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationChannel
@@ -146,7 +148,8 @@ object Background {
                 runCatching {
                     nm.notify(("vig" + v.key).hashCode(), NotificationCompat.Builder(context, CHANNEL_VIGILANCE)
                         .setSmallIcon(R.drawable.ic_stat_cloud)
-                        .setContentTitle("${v.dot} ${v.title} · ${place.name}")
+                        .setContentTitle("${v.title} · ${place.name}")
+                        .setLargeIcon(largeIcon(context, Glyph.vigilance(v)))
                         .setContentText(period(v))
                         .setStyle(NotificationCompat.BigTextStyle().bigText(period(v) + "\n" + v.instruction.ifBlank { v.description }))
                         .setContentIntent(open).setAutoCancel(true).build())
@@ -159,7 +162,8 @@ object Background {
                 runCatching {
                     nm.notify(("alert" + a.key).hashCode(), NotificationCompat.Builder(context, CHANNEL_ALERTS)
                         .setSmallIcon(R.drawable.ic_stat_cloud)
-                        .setContentTitle("${a.emoji} ${a.title} · ${place.name}")
+                        .setContentTitle("${a.title} · ${place.name}")
+                        .setLargeIcon(largeIcon(context, Glyph.alert(a)))
                         .setContentText(a.detail)
                         .setStyle(NotificationCompat.BigTextStyle().bigText(a.detail))
                         .setContentIntent(open).setAutoCancel(true).build())
@@ -175,7 +179,8 @@ object Background {
                     runCatching {
                         nm.notify(RAIN_ID, NotificationCompat.Builder(context, CHANNEL_RAIN)
                             .setSmallIcon(R.drawable.ic_stat_cloud)
-                            .setContentTitle("☔ ${context.getString(R.string.rain_soon_title)} · ${place.name}")
+                            .setContentTitle("${context.getString(R.string.rain_soon_title)} · ${place.name}")
+                            .setLargeIcon(largeIcon(context, Glyph.RAIN))
                             .setContentText(text)
                             .setContentIntent(open).setAutoCancel(true)
                             .setTimeoutAfter(90 * 60_000L)
@@ -253,12 +258,13 @@ object Background {
         val vig = app.repo.states.value[place.id]?.vigilances.orEmpty().filter { it.level >= 2 }
         val body = buildString {
             append(Texts.day(f, today.date, from = f.current.time))
-            vig.forEach { append("\n${it.dot} ${it.title} (${period(it).replaceFirstChar { c -> c.lowercase() }})") }
+            vig.forEach { append("\n• ${it.title} (${period(it).replaceFirstChar { c -> c.lowercase() }})") }
         }
         runCatching {
             NotificationManagerCompat.from(context).notify(MORNING_ID, NotificationCompat.Builder(context, CHANNEL_MORNING)
                 .setSmallIcon(R.drawable.ic_stat_cloud)
-                .setContentTitle("${WeatherCodes.emoji(today.code)} ${place.name} : ${Units.temp(today.min)} → ${Units.temp(today.max)}")
+                .setContentTitle("${place.name} : ${Units.temp(today.min)} → ${Units.temp(today.max)}")
+                .setLargeIcon(largeIcon(context, Glyph.weather(today.code)))
                 .setContentText(body.lineSequence().first())
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setContentIntent(openIntent(context, place)).setAutoCancel(true)
@@ -266,6 +272,10 @@ object Background {
                 .build())
         }
     }
+
+    /** Icône de la notification (à droite), dessinée comme dans l'appli. */
+    private fun largeIcon(context: Context, g: Glyph): android.graphics.Bitmap =
+        glyphBitmap(g, (64 * context.resources.displayMetrics.density).toInt())
 
     private const val RAIN_ID = 4242
     private const val MORNING_ID = 4343

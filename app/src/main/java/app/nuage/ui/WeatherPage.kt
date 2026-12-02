@@ -254,7 +254,11 @@ private fun AlertsCard(alerts: List<WeatherAlert>) {
     GlassCard("Alertes (d'après les prévisions)", Icons.Rounded.Warning) {
         alerts.forEachIndexed { i, a ->
             if (i > 0) Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(0.5.dp).background(Faint))
-            Text("${a.emoji}  ${a.title}", color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GlyphIcon(Glyph.alert(a), 22.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(a.title, color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            }
             Text(a.detail, color = Dim, fontSize = 14.sp)
         }
     }
@@ -294,7 +298,7 @@ private fun HourCell(h: HourWeather, isNow: Boolean) {
         Text(if (isNow) "Maint." else "${h.time.hour} h", color = White, fontSize = 14.sp, fontWeight = if (isNow) FontWeight.Bold else FontWeight.Medium)
         Box(Modifier.height(46.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(WeatherCodes.emoji(h.code, h.isDay), fontSize = 22.sp)
+                GlyphIcon(Glyph.weather(h.code, h.isDay), 28.dp)
                 if (h.precipProbability >= 20) Text("${h.precipProbability} %", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
         }
@@ -306,7 +310,7 @@ private fun HourCell(h: HourWeather, isNow: Boolean) {
 private fun SunCell(t: LocalDateTime, sunrise: Boolean) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(52.dp)) {
         Text(t.format(hm), color = White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        Box(Modifier.height(46.dp), contentAlignment = Alignment.Center) { Text(if (sunrise) "🌅" else "🌇", fontSize = 22.sp) }
+        Box(Modifier.height(46.dp), contentAlignment = Alignment.Center) { GlyphIcon(if (sunrise) Glyph.SUNRISE else Glyph.SUNSET, 28.dp) }
         Text(if (sunrise) "Lever" else "Coucher", color = White, fontSize = 13.sp)
     }
 }
@@ -375,7 +379,7 @@ private fun DayRow(d: DayWeather, now: Double?, lo: Double, hi: Double) {
     Row(Modifier.fillMaxWidth().height(50.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(name, color = White, fontSize = 17.sp, fontWeight = FontWeight.Medium, modifier = Modifier.width(56.dp))
         Column(Modifier.width(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(WeatherCodes.emoji(d.code), fontSize = 20.sp)
+            GlyphIcon(Glyph.weather(d.code), 26.dp)
             if (d.precipProbability >= 30) Text("${d.precipProbability} %", color = Blue, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
         }
         Text(Units.temp(d.min), color = Dim, fontSize = 17.sp, modifier = Modifier.width(44.dp), textAlign = TextAlign.End)
@@ -677,7 +681,14 @@ private fun VigilanceCard(list: List<Vigilance>) {
             var open by remember(v.key) { androidx.compose.runtime.mutableStateOf(false) }
             if (i > 0) Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(0.5.dp).background(Faint))
             Column(Modifier.fillMaxWidth().clickable { open = !open }) {
-                Text("${v.dot} ${v.emoji}  ${v.title}", color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Pastille de couleur du niveau, puis le phénomène
+                    Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(vigilanceColor(v.level)))
+                    Spacer(Modifier.width(8.dp))
+                    GlyphIcon(Glyph.vigilance(v), 22.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(v.title, color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                }
                 Text(app.nuage.work.Background.period(v) + " · " + v.area, color = Dim, fontSize = 14.sp)
                 val text = listOf(v.description, v.instruction).filter { it.isNotBlank() }.joinToString("\n\n")
                 if (text.isNotBlank()) Text(text, color = White, fontSize = 14.sp, maxLines = if (open) Int.MAX_VALUE else 2,
@@ -716,7 +727,7 @@ private fun MoonCard(place: Place, f: Forecast) {
     val (phase, times, full) = info
     GlassCard("Lune", Icons.Rounded.DarkMode) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(phase.emoji, fontSize = 46.sp)
+            MoonPhaseIcon(phase.phase, phase.fraction, 52.dp)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(phase.name, color = White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
