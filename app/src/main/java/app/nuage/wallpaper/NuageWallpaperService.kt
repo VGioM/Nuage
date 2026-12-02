@@ -69,7 +69,13 @@ class NuageWallpaperService : WallpaperService() {
         private var animTo = 1f
         private var animStart = 0L
 
-        private val start = SystemClock.uptimeMillis()
+        // Temps de l'animation du ciel : n'avance que pendant l'animation (figé ensuite, sans saut)
+        private var skyTime = 0L
+        private var lastFrameAt = SystemClock.uptimeMillis()
+        // Mode « quelques secondes » : fin de l'animation en cours
+        private var briefEnd = 0L
+        // Ciel météo vu sur l'écran verrouillé : il rejouera son animation au déverrouillage
+        private var weatherLocked = false
 
         private val screenReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
@@ -89,7 +95,7 @@ class NuageWallpaperService : WallpaperService() {
             androidx.core.content.ContextCompat.registerReceiver(applicationContext, screenReceiver, filter,
                 androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
             scope.launch {
-                app.store.wallpaperAnimated.collect { if (visible) { handler.removeCallbacks(frame); drawFrame() } }
+                app.store.wallpaperMotion.collect { if (visible) { startBrief(); handler.removeCallbacks(frame); drawFrame() } }
             }
             scope.launch {
                 app.store.wallpaperMode.collect { m ->
@@ -127,8 +133,29 @@ class NuageWallpaperService : WallpaperService() {
             if (v) {
                 // Pas d'animation en cours : on se place directement sur la bonne vue
                 if (animFrom == animTo) { progress = targetForState(); animFrom = progress; animTo = progress }
+                weatherLocked = isLocked()
+                lastFrameAt = SystemClock.uptimeMillis()
+                startBrief()
                 refreshData(force = false)
                 drawFrame()
+            }
+        }
+
+        private fun isLocked() = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+
+        /** Relance la courte animation (à chaque apparition du fond, et au déverrouillage). */
+        private fun startBrief() { briefEnd = SystemClock.uptimeMillis() + BRIEF_MS }
+
+        /**
+         * Vitesse de l'animation du ciel (0 = figé) : en mode « quelques secondes », elle ralentit
+         * pendant la dernière seconde pour s'arrêter en douceur.
+         */
+        private fun skySpeed(now: Long): Float = when {
+            powerSave() -> 0f
+            else -> when (app.store.wallpaperMotion.value) {
+                Store.WallpaperMotion.ALWAYS -> 1f
+                Store.WallpaperMotion.STILL -> 0f
+                Store.WallpaperMotion.BRIEF -> ((briefEnd - now) / SLOW_DOWN_MS.toFloat()).coerceIn(0f, 1f)
             }
         }
 
@@ -179,7 +206,19 @@ class NuageWallpaperService : WallpaperService() {
         /** Écran verrouillé (Terre, Lune) : déverrouillé ? Sans rien redessiner tant que ce n'est pas le cas. */
         private val unlockCheck: Runnable = object : Runnable {
             override fun run() {
-                if (!visible || animFrom != animTo || progress != 0f) return
+                if (!visible) return
+                if (mode == Store.WallpaperMode.WEATHER) {
+                    // Déverrouillé : le ciel rejoue son animation sur l'écran d'accueil
+                    if (!weatherLocked) return
+                    if (isLocked()) { handler.postDelayed(this, 330L); return }
+                    weatherLocked = false
+                    startBrief()
+                    lastFrameAt = SystemClock.uptimeMillis()
+                    handler.removeCallbacks(frame)
+                    drawFrame()
+                    return
+                }
+                if (animFrom != animTo || progress != 0f) return
                 if (targetForState() == 1f) animateTo(1f) else handler.postDelayed(this, 330L)
             }
         }
@@ -207,25 +246,29 @@ class NuageWallpaperService : WallpaperService() {
                     val here = if (moon) null else Globe.project(lat, lon, centerLat(), lon)
                     spaceScene.draw(canvas, width.toFloat(), height.toFloat(), progress, body, moon, here)
                 } else {
-                    val t = ((nowMs - start) % 60_000L) / 60_000f
+                    val speed = skySpeed(nowMs)
+                    skyTime += ((nowMs - lastFrameAt).coerceIn(0L, 200L) * speed).toLong()
+                    val t = (skyTime % 60_000L) / 60_000f
                     weatherScene.draw(canvas, width.toFloat(), height.toFloat(), weather, t, smallMoon)
                 }
             } finally {
                 runCatching { holder.unlockCanvasAndPost(canvas) }
             }
+            lastFrameAt = nowMs
 
             if (!visible) return
             // Vue de l'écran verrouillé : on guette le déverrouillage (Android n'envoie pas toujours
             // « déverrouillé » au fond d'écran) ; une simple question au système, 3 fois par seconde
-            val watchUnlock = space && animFrom == animTo && progress == 0f
+            val watchUnlock = (space && animFrom == animTo && progress == 0f) ||
+                (!space && weatherLocked && app.store.wallpaperMotion.value == Store.WallpaperMotion.BRIEF)
             handler.removeCallbacks(unlockCheck)
             if (watchUnlock) handler.postDelayed(unlockCheck, 330L)
             // Prochaine image : fluide pendant une transition ou pour la pluie, sinon rare
             val delay = when {
                 animFrom != animTo -> 16L
                 space -> 60_000L
-                // Économie de batterie d'Android, ou ciel fixe choisi : une image par minute
-                powerSave() || !app.store.wallpaperAnimated.value -> 60_000L
+                // Ciel figé (fin des quelques secondes, ciel fixe, économie de batterie) : une image par minute
+                skySpeed(nowMs) == 0f -> 60_000L
                 else -> 1000L / weatherScene.fps(weather)
             }
             handler.postDelayed(frame, delay)
@@ -279,6 +322,9 @@ class NuageWallpaperService : WallpaperService() {
 
     companion object {
         private const val ANIM_MS = 700L
+        // Animation courte : 5 s, dont la dernière seconde au ralenti
+        private const val BRIEF_MS = 5_000L
+        private const val SLOW_DOWN_MS = 1_200L
         // Centre de la France, tant qu'aucun lieu n'est connu
         private const val DEFAULT_LAT = 46.6
         private const val DEFAULT_LON = 2.4

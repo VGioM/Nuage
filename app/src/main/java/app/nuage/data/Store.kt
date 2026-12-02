@@ -150,10 +150,19 @@ class Store(context: Context) {
     val wallpaperMode: StateFlow<WallpaperMode> = _wallpaperMode.asStateFlow()
     fun setWallpaperMode(m: WallpaperMode) { sp.edit { putString(KEY_WALLPAPER, m.name) }; _wallpaperMode.value = m }
 
-    /** Ciel météo animé (sinon une image fixe, redessinée chaque minute : presque rien en batterie). */
-    private val _wallpaperAnimated = MutableStateFlow(sp.getBoolean(KEY_WALLPAPER_ANIM, true))
-    val wallpaperAnimated: StateFlow<Boolean> = _wallpaperAnimated.asStateFlow()
-    fun setWallpaperAnimated(on: Boolean) { sp.edit { putBoolean(KEY_WALLPAPER_ANIM, on) }; _wallpaperAnimated.value = on }
+    /**
+     * Animation du ciel météo : en continu ; quelques secondes à chaque apparition puis figée
+     * (comme sur iPhone, le plus joli pour presque rien) ; ou image fixe redessinée chaque minute.
+     */
+    enum class WallpaperMotion { ALWAYS, BRIEF, STILL }
+
+    private val _wallpaperMotion = MutableStateFlow(
+        runCatching { WallpaperMotion.valueOf(sp.getString(KEY_WALLPAPER_MOTION, null) ?: "") }.getOrElse {
+            // 1.1.0 : simple interrupteur « Ciel animé » (désactivé = fixe)
+            if (sp.getBoolean(KEY_WALLPAPER_ANIM, true)) WallpaperMotion.BRIEF else WallpaperMotion.STILL
+        })
+    val wallpaperMotion: StateFlow<WallpaperMotion> = _wallpaperMotion.asStateFlow()
+    fun setWallpaperMotion(m: WallpaperMotion) { sp.edit { putString(KEY_WALLPAPER_MOTION, m.name) }; _wallpaperMotion.value = m }
 
     // ---------------------------------------------------------------- Zones (vigilances)
 
@@ -230,5 +239,6 @@ class Store(context: Context) {
         const val KEY_REGION = "region_"
         const val KEY_WALLPAPER = "wallpaper_mode"
         const val KEY_WALLPAPER_ANIM = "wallpaper_animated"
+        const val KEY_WALLPAPER_MOTION = "wallpaper_motion"
     }
 }

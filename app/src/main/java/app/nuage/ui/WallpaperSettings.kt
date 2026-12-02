@@ -55,7 +55,7 @@ fun WallpaperSection(store: Store) {
     val context = LocalContext.current
     val app = context.applicationContext as NuageApp
     val mode by store.wallpaperMode.collectAsStateWithLifecycle()
-    val animated by store.wallpaperAnimated.collectAsStateWithLifecycle()
+    val motion by store.wallpaperMotion.collectAsStateWithLifecycle()
     var active by remember { mutableStateOf(NuageWallpaperService.isActive(context)) }
     LifecycleResumeEffect(Unit) { active = NuageWallpaperService.isActive(context); onPauseOrDispose { } }
 
@@ -77,15 +77,14 @@ fun WallpaperSection(store: Store) {
             }
         }
         if (mode == Store.WallpaperMode.WEATHER) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Ciel animé", color = c.text, fontSize = 16.sp)
-                    Text(if (animated) "Pluie, neige et nuages en mouvement" else "Image fixe, mise à jour chaque minute : le plus économe",
-                        color = c.textSecondary, fontSize = 13.sp)
-                }
-                androidx.compose.material3.Switch(animated, store::setWallpaperAnimated,
-                    colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = c.accent, checkedThumbColor = c.onAccent))
-            }
+            ChoiceRow("Animation", listOf(Store.WallpaperMotion.BRIEF to "5 s", Store.WallpaperMotion.ALWAYS to "Continue",
+                Store.WallpaperMotion.STILL to "Fixe"), motion) { store.setWallpaperMotion(it) }
+            Text(when (motion) {
+                Store.WallpaperMotion.BRIEF -> "Le ciel s'anime 5 secondes quand tu allumes l'écran, déverrouilles ou reviens à l'accueil, " +
+                    "puis se fige : presque rien en batterie."
+                Store.WallpaperMotion.ALWAYS -> "Pluie, neige et nuages bougent tant que le fond est visible."
+                Store.WallpaperMotion.STILL -> "Image fixe, mise à jour chaque minute : le plus économe."
+            }, color = c.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp))
         }
         Button(
             onClick = {
