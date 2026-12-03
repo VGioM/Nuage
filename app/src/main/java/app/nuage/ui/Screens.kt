@@ -376,7 +376,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             Section("", when (val u = update) {
                 Updater.State.UpToDate -> "Nuage est à jour."
                 is Updater.State.Error -> "Mise à jour impossible : ${u.message}"
-                is Updater.State.Available -> u.note ?: u.release.notes.take(300)
+                is Updater.State.Available -> u.note ?: u.release.notes.replace(Regex("(?m)^- "), "• ")
                 else -> "Les nouvelles versions viennent des releases GitHub du projet."
             }) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
