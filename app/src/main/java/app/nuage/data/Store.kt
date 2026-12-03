@@ -72,6 +72,11 @@ class Store(context: Context) {
     val useLocation: StateFlow<Boolean> = _useLocation.asStateFlow()
     fun setUseLocation(on: Boolean) { sp.edit { putBoolean(KEY_USE_LOCATION, on) }; _useLocation.value = on }
 
+    private val _locationName = MutableStateFlow(sp.getInt(KEY_LOCATION_NAME, 0).coerceIn(0, 2))
+    /** Nom de la ville de « Ma position » : 0 = affiché, 1 = remplacé par « Ma position », 2 = masqué sur le widget. */
+    val locationName: StateFlow<Int> = _locationName.asStateFlow()
+    fun setLocationName(mode: Int) { sp.edit { putInt(KEY_LOCATION_NAME, mode) }; _locationName.value = mode }
+
     private val _backgroundLocation = MutableStateFlow(sp.getBoolean(KEY_BG_LOCATION, false))
     /** Mettre la position à jour aussi en arrière-plan (widget, alertes en déplacement). */
     val backgroundLocation: StateFlow<Boolean> = _backgroundLocation.asStateFlow()
@@ -221,6 +226,7 @@ class Store(context: Context) {
         const val KEY_CURRENT = "current_place"
         const val KEY_USE_LOCATION = "use_location"
         const val KEY_BG_LOCATION = "background_location"
+        const val KEY_LOCATION_NAME = "location_name_mode"
         const val KEY_ALERTS = "alerts"
         const val KEY_INTERVAL = "refresh_interval"
         const val KEY_RAIN_SOON = "rain_soon"

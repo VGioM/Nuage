@@ -148,7 +148,7 @@ object Background {
                 runCatching {
                     nm.notify(("vig" + v.key).hashCode(), NotificationCompat.Builder(context, CHANNEL_VIGILANCE)
                         .setSmallIcon(R.drawable.ic_stat_cloud)
-                        .setContentTitle("${v.title} · ${place.name}")
+                        .setContentTitle("${v.title} · ${place.shownName(app.store.locationName.value)}")
                         .setLargeIcon(largeIcon(context, Glyph.vigilance(v)))
                         .setContentText(period(v))
                         .setStyle(NotificationCompat.BigTextStyle().bigText(period(v) + "\n" + v.instruction.ifBlank { v.description }))
@@ -162,7 +162,7 @@ object Background {
                 runCatching {
                     nm.notify(("alert" + a.key).hashCode(), NotificationCompat.Builder(context, CHANNEL_ALERTS)
                         .setSmallIcon(R.drawable.ic_stat_cloud)
-                        .setContentTitle("${a.title} · ${place.name}")
+                        .setContentTitle("${a.title} · ${place.shownName(app.store.locationName.value)}")
                         .setLargeIcon(largeIcon(context, Glyph.alert(a)))
                         .setContentText(a.detail)
                         .setStyle(NotificationCompat.BigTextStyle().bigText(a.detail))
@@ -179,7 +179,7 @@ object Background {
                     runCatching {
                         nm.notify(RAIN_ID, NotificationCompat.Builder(context, CHANNEL_RAIN)
                             .setSmallIcon(R.drawable.ic_stat_cloud)
-                            .setContentTitle("${context.getString(R.string.rain_soon_title)} · ${place.name}")
+                            .setContentTitle("${context.getString(R.string.rain_soon_title)} · ${place.shownName(app.store.locationName.value)}")
                             .setLargeIcon(largeIcon(context, Glyph.RAIN))
                             .setContentText(text)
                             .setContentIntent(open).setAutoCancel(true)
@@ -263,7 +263,7 @@ object Background {
         runCatching {
             NotificationManagerCompat.from(context).notify(MORNING_ID, NotificationCompat.Builder(context, CHANNEL_MORNING)
                 .setSmallIcon(R.drawable.ic_stat_cloud)
-                .setContentTitle("${place.name} : ${Units.temp(today.min)} → ${Units.temp(today.max)}")
+                .setContentTitle("${place.shownName(app.store.locationName.value)} : ${Units.temp(today.min)} → ${Units.temp(today.max)}")
                 .setLargeIcon(largeIcon(context, Glyph.weather(today.code)))
                 .setContentText(body.lineSequence().first())
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))

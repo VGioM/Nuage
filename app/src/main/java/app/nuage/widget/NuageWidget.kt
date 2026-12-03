@@ -155,7 +155,7 @@ class NuageWidget : AppWidgetProvider() {
             val label = WeatherCodes.label(c.code)
             v.setInt(R.id.widget_root, "setBackgroundResource", background(moodOf(f)))
             v.setImageViewBitmap(R.id.widget_emoji, icon(app.nuage.ui.Glyph.weather(c.code, c.isDay), 48))
-            v.setTextViewText(R.id.widget_place, place.name)
+            v.setTextViewText(R.id.widget_place, place.shownName((context.applicationContext as NuageApp).store.locationName.value, widget = true))
             v.setTextViewCompoundDrawables(R.id.widget_place, if (place.isCurrent) R.drawable.ic_widget_pin else 0, 0, 0, 0)
             // Goutte devant « Pluie vers… » (le petit widget n'a pas de ligne de détail)
             if (spec.layout != R.layout.widget_small) {

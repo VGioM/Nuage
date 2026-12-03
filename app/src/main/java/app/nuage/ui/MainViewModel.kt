@@ -28,8 +28,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val updater = app.updater
 
     /** Pages affichées : « Ma position » d'abord (si utilisée), puis les villes enregistrées. */
-    val pages: StateFlow<List<Place>> = combine(store.useLocation, store.current, store.places) { use, current, places ->
-        val here = if (use) listOf(current ?: Place(Place.CURRENT_ID, "Ma position", "", 0.0, 0.0, isCurrent = true)) else emptyList()
+    val pages: StateFlow<List<Place>> = combine(store.useLocation, store.current, store.places, store.locationName) { use, current, places, nameMode ->
+        // Nom de la ville masqué (captures d'écran) : la page s'appelle simplement « Ma position »
+        val here = if (use) listOf((current ?: Place(Place.CURRENT_ID, Place.CURRENT_LABEL, "", 0.0, 0.0, isCurrent = true))
+            .let { it.copy(name = it.shownName(nameMode)) }) else emptyList()
         here + places
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 

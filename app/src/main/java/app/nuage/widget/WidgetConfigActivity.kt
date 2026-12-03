@@ -57,7 +57,7 @@ class WidgetConfigActivity : ComponentActivity() {
         val current = store.widgetPlace(widgetId)
         val options = buildList {
             add(Triple<String?, String, String>(null, "Automatique", "Ma position si elle est activée, sinon la première ville"))
-            if (store.useLocation.value) add(Triple(Place.CURRENT_ID, "Ma position", store.current.value?.name ?: "Suit l'endroit où tu es"))
+            if (store.useLocation.value) add(Triple(Place.CURRENT_ID, "Ma position", store.current.value?.takeIf { store.locationName.value == 0 }?.name ?: "Suit l'endroit où tu es"))
             store.places.value.forEach { add(Triple(it.id, it.name, it.detail)) }
         }
         setContent { NuageTheme { Screen(options, current) { choose(it) } } }

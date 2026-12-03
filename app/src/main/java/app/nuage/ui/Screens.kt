@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nuage.BuildConfig
 import app.nuage.data.Locator
+import app.nuage.data.Place
 import app.nuage.data.Units
 import app.nuage.data.WeatherCodes
 import app.nuage.update.Updater
@@ -212,7 +213,7 @@ fun PlacesScreen(vm: MainViewModel, onBack: () -> Unit, onAskLocation: () -> Uni
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         Text(if (p.isCurrent) "Ma position" else p.name, color = white, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (p.isCurrent) p.name else localTime(f), color = white, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(if (p.isCurrent && p.name != Place.CURRENT_LABEL) p.name else localTime(f), color = white, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         Spacer(Modifier.weight(1f))
                         Text(f?.let { WeatherCodes.label(it.current.code) } ?: "", color = white.copy(alpha = 0.85f), fontSize = 14.sp)
                     }
@@ -275,6 +276,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
 
     // Position en arrière-plan : Android demande « Toujours autoriser » dans ses propres réglages
     val interval by vm.store.refreshInterval.collectAsStateWithLifecycle()
+    val locationName by vm.store.locationName.collectAsStateWithLifecycle()
     val bgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         vm.store.setBackgroundLocation(granted)
         app.nuage.work.Background.applyTracking(context)
@@ -313,6 +315,13 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     else if (Locator.hasBackgroundPermission(context)) { vm.store.setBackgroundLocation(true); app.nuage.work.Background.applyTracking(context) }
                     else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
                 }
+                HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = c.separator)
+                ChoiceRow("Nom de la ville", listOf(0 to "Afficher", 1 to "« Ma position »", 2 to "Masquer"), locationName) { m ->
+                    vm.store.setLocationName(m); app.nuage.widget.NuageWidget.updateAll(context)
+                }
+                Text("Pour les captures d'écran : « Ma position » remplace le nom de ta ville dans l'appli, le widget et les notifications. " +
+                    "« Masquer » ne laisse que l'icône de position sur le widget. Les villes que tu as ajoutées gardent leur nom.",
+                    color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
                 HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = c.separator)
                 ChoiceRow("Mise à jour régulière (widgets, alertes)", listOf(15 to "15 min", 30 to "30 min", 60 to "1 h"), interval) { m ->
                     vm.store.setRefreshInterval(m); app.nuage.work.Background.schedule(context, replace = true)

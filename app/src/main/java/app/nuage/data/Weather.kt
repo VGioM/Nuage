@@ -16,6 +16,18 @@ data class Place(
 ) {
     companion object {
         const val CURRENT_ID = "current"
+        /** Nom affiché à la place de la ville quand elle est masquée. */
+        const val CURRENT_LABEL = "Ma position"
+    }
+
+    /**
+     * Nom à afficher selon le réglage « Nom de la ville » : 0 = la ville, 1 = « Ma position »,
+     * 2 = rien sur le widget (« Ma position » ailleurs). Les villes enregistrées gardent leur nom.
+     */
+    fun shownName(mode: Int, widget: Boolean = false): String = when {
+        !isCurrent || mode == 0 -> name
+        mode == 2 && widget -> ""
+        else -> CURRENT_LABEL
     }
 }
 

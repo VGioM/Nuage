@@ -207,7 +207,7 @@ private fun BigHeader(place: Place, f: Forecast?, collapse: Float) {
         Modifier.fillMaxWidth().statusBarsPadding().padding(top = 36.dp, bottom = 28.dp).alpha(1f - collapse),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (place.isCurrent) Text("MA POSITION", color = Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp)
+        if (place.isCurrent && place.name != Place.CURRENT_LABEL) Text("MA POSITION", color = Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp)
         Text(place.name, color = White, fontSize = 34.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp))
         if (f == null) return@Column
         Text(Units.temp(f.current.temperature), color = White, fontSize = 102.sp, fontWeight = FontWeight.Thin, modifier = Modifier.offset(x = 12.dp))
