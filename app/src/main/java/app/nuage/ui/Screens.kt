@@ -388,6 +388,18 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                         else -> TextButton(onClick = vm::checkUpdate) { Text("Rechercher", color = c.accent) }
                     }
                 }
+                // Où en est l'installation : barre et pourcentage, puis confirmation d'Android
+                when (val u = update) {
+                    is Updater.State.Downloading -> Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        Text("Téléchargement de la version ${u.release.version} : ${(u.progress * 100).toInt()} %", fontSize = 13.sp, color = c.accent)
+                        androidx.compose.material3.LinearProgressIndicator({ u.progress }, Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp), color = c.accent)
+                    }
+                    Updater.State.Installing -> Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.width(16.dp).height(16.dp), color = c.accent, strokeWidth = 2.dp)
+                        Text("  Installation… confirme dans la fenêtre d'Android si elle s'affiche.", fontSize = 13.sp, color = c.accent)
+                    }
+                    else -> {}
+                }
                 HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = c.separator)
                 SwitchRow("Vérifier à l'ouverture", null, autoUpdate, onChange = vm.store::setAutoCheckUpdates)
             }
