@@ -35,8 +35,10 @@
 | ☀️ **Résumé du matin** | En option, chaque jour à l'heure choisie : la journée en une notification (temps, températures, pluie, vent, vigilances), même téléphone en veille. |
 | 🖼️ **Fond d'écran animé** | Au choix : **le temps qu'il fait** là où tu es (soleil qui suit sa course, pluie selon son intensité, neige, brume, orage, lune dans sa vraie phase la nuit), **la Terre** éclairée comme en ce moment (lumières des villes côté nuit, ta position en vert, vue rapprochée sur l'écran verrouillé qui s'éloigne au déverrouillage) ou **la Lune** dans sa phase du jour. Il réutilise les prévisions et la position de Nuage : aucune requête en plus, rien n'est dessiné quand il est caché, le ciel s'anime 5 secondes puis se fige (ou en continu, ou fixe), figé en économie de batterie. Images de la Terre et de la Lune : NASA (domaine public). |
 | 🧩 **Widgets** | Avec le ciel du moment en fond, ils s'adaptent à toutes les tailles (du 1×1 au grand, avec les heures et jusqu'à 8 jours). **Un lieu par widget** : Ma position, ou la ville de ton choix (appui long › Configurer). |
+| 🎯 **Icônes dessinées** | Un vrai jeu d'icônes météo en couleur, le même dans l'appli, les widgets et les notifications, et la Lune dessinée dans sa phase réelle. |
+| ⚙️ **Réglages rangés** | Par thème : position et actualisation, unités, notifications, fond d'écran, widgets, mises à jour, à propos. |
 | 📏 **Unités** | °C ou °F ; km/h, m/s, mph ou nœuds ; mm ou pouces ; hPa, mmHg ou inHg ; km ou miles. |
-| 🔄 **Mises à jour intégrées** | Nuage prévient quand une nouvelle version sort et l'installe. |
+| 🔄 **Mises à jour intégrées** | Nuage prévient quand une nouvelle version sort et l'installe ; si tu fermes la demande d'Android sans le vouloir, « Installer » revient aussitôt. |
 
 <div align="center">
 <img src="docs/screenshots/4-jour.png" width="200" alt="Détail d'un jour" />
@@ -44,8 +46,10 @@
 <img src="docs/screenshots/8-vigilances.png" width="200" alt="Vigilances officielles" />
 <br/>
 <img src="docs/screenshots/6-villes.png" width="200" alt="Villes" />
-<img src="docs/screenshots/7-reglages.png" width="200" alt="Réglages : unités et résumé du matin" />
+<img src="docs/screenshots/7-reglages.png" width="200" alt="Réglages rangés par thème" />
 <img src="docs/screenshots/9-widget.png" width="200" alt="Widgets de toutes les tailles" />
+<br/>
+<img src="docs/screenshots/10-fond-ecran.png" width="200" alt="Fond d'écran : la Terre en direct" />
 </div>
 
 ## 🔒 Vie privée (et GrapheneOS)

@@ -110,6 +110,13 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Retour dans l'appli (souvent après un déplacement) : position et prévisions à jour
         vm.refreshAll()
+        // Confirmation d'installation fermée sans installer : « Installer » revient au lieu de tourner 45 s
+        vm.updater.onAppVisible()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        vm.updater.onAppHidden()
     }
 
     private enum class Screen { WEATHER, PLACES, SETTINGS, RADAR }

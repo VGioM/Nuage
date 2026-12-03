@@ -20,12 +20,21 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -55,6 +64,38 @@ import app.nuage.data.Units
 import app.nuage.data.WeatherCodes
 import app.nuage.update.Updater
 
+/** Un sous-menu des réglages. */
+private class SettingsPage(val id: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val title: String, val subtitle: String)
+
+private val SETTINGS_PAGES = listOf(
+    SettingsPage("location", Icons.Rounded.MyLocation, "Position et actualisation", "En arrière-plan, fréquence des mises à jour"),
+    SettingsPage("units", Icons.Rounded.Straighten, "Unités", ""),
+    SettingsPage("alerts", Icons.Rounded.Notifications, "Notifications", ""),
+    SettingsPage("wallpaper", Icons.Rounded.Wallpaper, "Fond d'écran", "Météo, Terre ou Lune en direct"),
+    SettingsPage("widgets", Icons.Rounded.Widgets, "Widgets", "Les ajouter et choisir leur lieu"),
+    SettingsPage("updates", Icons.Rounded.SystemUpdate, "Mises à jour de Nuage", ""),
+    SettingsPage("about", Icons.Rounded.Info, "À propos", "Sources des données, vie privée"),
+)
+
+@Composable
+private fun CategoryRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String,
+    highlight: Boolean, last: Boolean, onClick: () -> Unit,
+) {
+    val c = Nuage.colors
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = c.accent, modifier = Modifier.size(26.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = c.text, fontSize = 17.sp)
+            if (subtitle.isNotEmpty()) Text(subtitle, color = if (highlight) c.accent else c.textSecondary, fontSize = 13.sp, maxLines = 2)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.textSecondary)
+    }
+    if (!last) HorizontalDivider(Modifier.padding(start = 56.dp), thickness = 0.5.dp, color = c.separator)
+}
+
 @Composable
 private fun TopBar(title: String, onBack: () -> Unit) {
     val c = Nuage.colors
@@ -68,7 +109,7 @@ private fun TopBar(title: String, onBack: () -> Unit) {
 internal fun Section(title: String, footer: String? = null, content: @Composable () -> Unit) {
     val c = Nuage.colors
     Column(Modifier.padding(top = 20.dp)) {
-        Text(title.uppercase(), color = c.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(start = 32.dp, bottom = 6.dp))
+        if (title.isNotEmpty()) Text(title.uppercase(), color = c.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(start = 32.dp, bottom = 6.dp))
         Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)) { content() }
         if (footer != null) Text(footer, color = c.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 6.dp))
     }
@@ -228,6 +269,9 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     var pickTime by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val units = Units.settings
     val update by vm.updater.state.collectAsStateWithLifecycle()
+    // Sous-menu ouvert (null = liste des catégories)
+    var page by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    if (page != null) androidx.activity.compose.BackHandler { page = null }
 
     // Position en arrière-plan : Android demande « Toujours autoriser » dans ses propres réglages
     val interval by vm.store.refreshInterval.collectAsStateWithLifecycle()
@@ -238,9 +282,29 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     LazyColumn(Modifier.fillMaxSize().background(c.background).statusBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item { TopBar("Réglages", onBack) }
         item {
-            Section("En déplacement",
+            val title = SETTINGS_PAGES.firstOrNull { it.id == page }?.title ?: "Réglages"
+            TopBar(title) { if (page != null) page = null else onBack() }
+        }
+        if (page == null) item {
+            val available = update is Updater.State.Available
+            Column(Modifier.padding(top = 12.dp).padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)) {
+                SETTINGS_PAGES.forEachIndexed { i, p ->
+                    val subtitle = when (p.id) {
+                        "updates" -> if (update is Updater.State.Available) "Version ${(update as Updater.State.Available).release.version} disponible"
+                            else "Version ${BuildConfig.VERSION_NAME}"
+                        "units" -> "${if (units.temp == Units.Temp.C) "°C" else "°F"} · ${units.wind.label} · ${if (units.precip == Units.Precip.MM) "mm" else "pouces"}"
+                        "alerts" -> listOfNotNull("Vigilances".takeIf { vigilance }, "Alertes".takeIf { alerts }, "Pluie".takeIf { rainSoon },
+                            "Résumé à %02d:%02d".format(morningTime / 60, morningTime % 60).takeIf { morning }).joinToString(" · ").ifEmpty { "Aucune" }
+                        else -> p.subtitle
+                    }
+                    CategoryRow(p.icon, p.title, subtitle, highlight = p.id == "updates" && available, last = i == SETTINGS_PAGES.lastIndex) { page = p.id }
+                }
+            }
+            Spacer(Modifier.height(8.dp).navigationBarsPadding())
+        }
+        if (page == "location") item {
+            Section("",
                 "Le widget et les alertes suivent l'endroit où tu es, même appli fermée : dès que le téléphone a bougé d'environ " +
                     "1,5 km (en réutilisant les positions déjà calculées pour d'autres applis, sans réveiller le GPS), et au plus tard " +
                     "à chaque mise à jour régulière. Android demande « Toujours autoriser » la position.") {
@@ -257,8 +321,8 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
             }
         }
-        item {
-            Section("Unités") {
+        if (page == "units") item {
+            Section("") {
                 ChoiceRow("Température", listOf(Units.Temp.C to "°C", Units.Temp.F to "°F"), units.temp) { vm.setUnits(units.copy(temp = it)) }
                 ChoiceRow("Vent", Units.Wind.entries.map { it to it.label }, units.wind) { vm.setUnits(units.copy(wind = it)) }
                 ChoiceRow("Pluie", listOf(Units.Precip.MM to "mm", Units.Precip.IN to "pouces"), units.precip) { vm.setUnits(units.copy(precip = it)) }
@@ -266,7 +330,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 ChoiceRow("Distance", listOf(Units.Distance.KM to "km", Units.Distance.MI to "miles"), units.distance) { vm.setUnits(units.copy(distance = it)) }
             }
         }
-        item {
+        if (page == "alerts") item {
             Section("Résumé du matin", "Chaque jour à l'heure choisie : le temps de la journée, les températures, la pluie, le vent et " +
                 "les vigilances, pour ta position (ou ta première ville). Il arrive à l'heure, même téléphone en veille.") {
                 SwitchRow("Résumé du matin", null, morning) { on ->
@@ -282,7 +346,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
             }
         }
-        item {
+        if (page == "alerts") item {
             Section("Notifications", "Les vigilances officielles viennent de Météo-France (et des services des autres pays d'Europe) via " +
                 "MeteoAlarm ; on te prévient pour l'orange et le rouge. Les alertes météo sont tirées des prévisions (orages, fortes pluies, " +
                 "vent violent, neige, verglas, grand froid, forte chaleur, UV).") {
@@ -302,14 +366,14 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
             }
         }
-        item {
-            Section("Widgets", "Appui long sur l'écran d'accueil › Widgets › Nuage. Chaque widget affiche le lieu de ton choix : par défaut " +
+        if (page == "widgets") item {
+            Section("", "Appui long sur l'écran d'accueil › Widgets › Nuage. Chaque widget affiche le lieu de ton choix : par défaut " +
                 "« Ma position » (ou ta première ville) ; pour en changer, appui long sur le widget › Configurer. Tu peux en mettre plusieurs, " +
                 "un par ville, et leur donner la taille que tu veux.") {}
         }
-        item { WallpaperSection(vm.store) }
-        item {
-            Section("Mises à jour de Nuage", when (val u = update) {
+        if (page == "wallpaper") item { WallpaperSection(vm.store, title = "") }
+        if (page == "updates") item {
+            Section("", when (val u = update) {
                 Updater.State.UpToDate -> "Nuage est à jour."
                 is Updater.State.Error -> "Mise à jour impossible : ${u.message}"
                 is Updater.State.Available -> u.note ?: u.release.notes.take(300)
@@ -328,8 +392,8 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 SwitchRow("Vérifier à l'ouverture", null, autoUpdate, onChange = vm.store::setAutoCheckUpdates)
             }
         }
-        item {
-            Section("À propos", null) {
+        if (page == "about") item {
+            Section("", null) {
                 Text("Prévisions, qualité de l'air et pollens : Open-Meteo (gratuit, sans compte, modèles nationaux comme Météo-France).\n" +
                     "Vigilances : MeteoAlarm. Radar : RainViewer. Cartes et noms des lieux : OpenStreetMap.\n" +
                     "Aucun compte, aucune publicité, aucun pistage : tes lieux restent sur le téléphone ; seules les coordonnées des lieux " +
@@ -338,6 +402,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
             Spacer(Modifier.height(8.dp).navigationBarsPadding())
         }
+        if (page != null && page != "about") item { Spacer(Modifier.height(16.dp).navigationBarsPadding()) }
     }
     if (pickTime) MorningTimeDialog(morningTime, onDismiss = { pickTime = false }) { minutes ->
         vm.store.setMorningTime(minutes)

@@ -50,7 +50,7 @@ import java.time.Instant
 
 /** Réglages du fond d'écran : ce qu'il montre, aperçu, et bouton pour l'appliquer. */
 @Composable
-fun WallpaperSection(store: Store) {
+fun WallpaperSection(store: Store, title: String = "Fond d'écran") {
     val c = Nuage.colors
     val context = LocalContext.current
     val app = context.applicationContext as NuageApp
@@ -59,7 +59,7 @@ fun WallpaperSection(store: Store) {
     var active by remember { mutableStateOf(NuageWallpaperService.isActive(context)) }
     LifecycleResumeEffect(Unit) { active = NuageWallpaperService.isActive(context); onPauseOrDispose { } }
 
-    Section("Fond d'écran",
+    Section(title,
         "Le temps qu'il fait là où tu es, la Terre éclairée comme en ce moment (lumières des villes côté nuit, ta position " +
             "en vert) ou la Lune dans sa phase du jour. Il utilise les prévisions et la position que Nuage a déjà : aucune " +
             "requête ni recherche de position en plus, et rien n'est dessiné quand il est caché (appli ouverte, écran éteint). " +
